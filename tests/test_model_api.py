@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import threading
 from contextlib import contextmanager
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import OpenerDirector, Request, urlopen
 
@@ -202,6 +204,24 @@ def test_legacy_endpoint_defaults_to_chat_completions():
     assert resolve_model_endpoint("https://api.example.com/proxy") == (CHAT_COMPLETIONS, "https://api.example.com/proxy/v1")
     assert resolve_model_endpoint("https://api.example.com/proxy/chat/completions") == (CHAT_COMPLETIONS, "https://api.example.com/proxy")
     assert resolve_model_endpoint("https://api.example.com/proxy", CHAT_COMPLETIONS) == (CHAT_COMPLETIONS, "https://api.example.com/proxy")
+
+
+def _desktop_provider_presets():
+    source = (Path(__file__).resolve().parents[1] / "desktop/src/lib/modelProviders.ts").read_text(encoding="utf-8")
+    return re.findall(r"\{ id: '([^']+)'.*?apiFormat: '([^']+)', endpoint: '([^']+)'", source)
+
+
+def test_desktop_provider_presets_resolve_to_versioned_base_urls():
+    """前端预设地址照原样作为请求前缀：显式协议时后端不补 /v1，只拼 /messages 等操作路径。
+
+    ZCode 的 Anthropic 模板地址不带 /v1（SDK 自己补），搬预设时漏补会让请求落到 /anthropic/messages。
+    """
+    presets = _desktop_provider_presets()
+    assert len(presets) >= 30
+    assert len({(api_format, endpoint) for _, api_format, endpoint in presets}) == len(presets)
+    for provider_id, api_format, endpoint in presets:
+        assert resolve_model_endpoint(endpoint, api_format) == (api_format, endpoint), provider_id
+        assert re.search(r"/v\d+(beta)?(/openai)?$", endpoint), provider_id
 
 
 @pytest.mark.parametrize(("protocol", "operation", "reply"), [

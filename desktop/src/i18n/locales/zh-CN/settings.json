@@ -1,8 +1,5 @@
 {
   "backendProfilesPage": {
-    "provider": "供应商",
-    "customProvider": "自定义接口",
-    "configureModel": "配置模型",
     "recommendedProviders": "中转站推荐",
     "renameFailed": "重命名失败",
     "copyFailed": "复制配置失败",
@@ -13,7 +10,6 @@
     "modelCount_one": " 等 {{count}} 个模型",
     "modelCount_other": " 等 {{count}} 个模型",
     "loadProfiles_normalizeError_loadBackendConfigFailed": "加载后端配置失败",
-    "handleCreate_setError_configNameRequired": "配置名称不能为空",
     "handleCreate_setError_configDone": "配置「{{name}}」已存在",
     "handleCreate_normalizeError_createConfigFailed": "创建配置失败",
     "handleSave_setError_configNameRequired": "配置名称不能为空",
@@ -50,6 +46,10 @@
     "backendProfilesPageDialogHeader_message_configTranslationBackendProjectConfigTranslationBackend": "配置翻译后端参数，与项目配置中的翻译后端设置一致。",
     "formActions_message_saveConfig": "保存配置",
     "backendProfilesPageDialog_message_newBackendConfig": "新建后端配置",
+    "pickProviderHint": "选择供应商会自动填好接口地址、协议和常用模型，之后在配置里填入 API Key 即可。",
+    "codingPlanWarning": "使用 Coding Plan 高并发翻译可能导致封号，使用需谨慎。",
+    "createCustomProvider": "创建自定义供应商",
+    "newProviderName": "新供应商",
     "field_message_configName": "配置名称",
     "field_placeholder_gpt5": "例如：gpt5",
     "field_message_configNameCreateChangeEdit": "配置名称之后可在「编辑」中修改。",

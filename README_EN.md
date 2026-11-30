@@ -172,7 +172,7 @@ backendSpecific:
         modelName: gpt-5.4-mini
 ```
 
-In the desktop app, open **Backend configuration → New configuration**, select a provider preset, and enter your API key. You can pick a preset model, fetch the available models, or enter a model ID. When editing a profile, **Import provider preset** updates the last token. To configure another connection, click **Add token** before selecting its provider. Each connection can use its own API format.
+In the desktop app, open **Model settings → New configuration** and pick a provider, or create a custom provider. Built-in presets cover OpenAI, Anthropic, xAI, Google Gemini, DeepSeek, Kimi, Zhipu BigModel / Z.ai, MiniMax, Alibaba Cloud Model Studio, Xiaomi MiMo, Tencent TokenHub, Volcano Ark, StepFun, SiliconFlow, OpenRouter and OpenCode Go, including their Coding Plan and Token Plan endpoints. Then enter your API key in the edit dialog. You can pick a preset model, fetch the available models, or enter a model ID. When editing a profile, **Import provider preset** updates the last token. To configure another connection, click **Add token** before selecting its provider. Each connection can use its own API format.
 
 In YAML, `apiFormat` accepts `openai-chat-completions`, `openai-responses` and `anthropic-messages`. Omitting it defaults to Chat Completions with the legacy `/v1` completion rule. With an explicit API format, enter either the provider's base URL or the full URL for that API operation. The Google Gemini preset uses Google's OpenAI-compatible API.
 

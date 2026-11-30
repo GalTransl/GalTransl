@@ -4,7 +4,7 @@ import { CustomSelect } from './CustomSelect';
 import { Icon } from './Icon';
 import { Switch } from './Switch';
 import { fetchModelList } from '../lib/api';
-import { createModelBackend, createModelConnection, MODEL_API_FORMATS, MODEL_PROVIDERS } from '../lib/modelProviders';
+import { createModelBackend, createModelConnection, findModelProvider, MODEL_API_FORMATS, MODEL_PROVIDERS } from '../lib/modelProviders';
 import { message, resolveMessage, type LocalizedText } from '../i18n/core';
 import { normalizeError } from '../lib/errors';
 import { AnimatedCollapse } from './UiMotion';
@@ -68,8 +68,7 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
 
   const tokens = (Array.isArray(oaiConfig.tokens) ? oaiConfig.tokens : []) as TokenEntry[];
   const lastToken = tokens[tokens.length - 1];
-  const selectedProvider = MODEL_PROVIDERS.find((provider) =>
-    provider.endpoint === lastToken?.endpoint && provider.apiFormat === lastToken.apiFormat);
+  const selectedProvider = findModelProvider(lastToken?.endpoint, lastToken?.apiFormat);
 
   const tokenKeys = useStableListKeys(tokens);
 
@@ -297,7 +296,7 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
           <CustomSelect value={selectedProvider?.id ?? ''} onChange={(event) => applyProvider(event.target.value)}
             aria-label={translate("common:backendConfigEditor.importProvider")}>
             <option value="" disabled>{translate("common:backendConfigEditor.selectProvider")}</option>
-            {MODEL_PROVIDERS.map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
+            {MODEL_PROVIDERS.map((provider) => <option key={provider.id} value={provider.id}>{translate(provider.nameKey)}</option>)}
           </CustomSelect>
           {lastToken && <span className="field__hint">{translate("common:backendConfigEditor.providerPresetTarget")}</span>}
         </label>
@@ -326,7 +325,7 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
               const lastFetch = modelsState[rowKey];
               const ms = lastFetch && lastFetch.source.endpoint === t.endpoint && lastFetch.source.apiFormat === t.apiFormat && lastFetch.source.token === t.token ? lastFetch : undefined;
               const apiFormat = t.apiFormat ?? MODEL_API_FORMATS[0].value;
-              const presetModels = MODEL_PROVIDERS.find((provider) => provider.endpoint === t.endpoint && provider.apiFormat === apiFormat)?.models ?? [];
+              const presetModels = findModelProvider(t.endpoint, apiFormat)?.models ?? [];
               const models = [...new Set([...presetModels, ...(ms?.models ?? [])])];
               const open = expandedTokens.has(idx);
               // 收起时头部这行就是这张卡片的全部可见信息：模型名 · 地址 · key 尾号，

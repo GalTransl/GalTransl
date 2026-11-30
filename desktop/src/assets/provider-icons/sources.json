@@ -1,0 +1,104 @@
+{
+  "note": "Copied unchanged from ZCode (https://github.com/zai-org/ZCode, packages/ui/src/assets/provider-icons), reviewed there on 2026-09-02. Logos are trademarks of their owners and are shown only to identify each provider preset.",
+  "logos": [
+    {
+      "brand": "Z.ai",
+      "file": "zai.png",
+      "sourceUrl": "ZCode packages/ui/src/assets/provider-icons/model-provider-zai.png",
+      "sourceOwner": "Z.ai"
+    },
+    {
+      "brand": "BigModel",
+      "file": "bigmodel.svg",
+      "sourceUrl": "repository-existing:logo-bigmodel.svg",
+      "sourceOwner": "BigModel"
+    },
+    {
+      "brand": "Moonshot Kimi",
+      "file": "kimi.png",
+      "sourceUrl": "https://raw.githubusercontent.com/MoonshotAI/Branding-Guide/67b20b1315f96d05f3192b24050635745abd3d90/scenarios/03-icon-without-kimi/kimi-icon-right-angle.png",
+      "sourceOwner": "Moonshot AI"
+    },
+    {
+      "brand": "MiniMax",
+      "file": "minimax.png",
+      "sourceUrl": "https://file.cdn.minimax.io/public/MiniMax_Logo.zip",
+      "sourceOwner": "MiniMax"
+    },
+    {
+      "brand": "DeepSeek",
+      "file": "deepseek.png",
+      "sourceUrl": "https://github.com/deepseek-ai.png?size=512",
+      "sourceOwner": "DeepSeek"
+    },
+    {
+      "brand": "Alibaba Model Studio",
+      "file": "alibaba.png",
+      "sourceUrl": "https://github.com/aliyun.png?size=512",
+      "sourceOwner": "Alibaba Cloud"
+    },
+    {
+      "brand": "Xiaomi MiMo",
+      "file": "mimo.png",
+      "sourceUrl": "https://platform.xiaomimimo.com/static/logo.5c3d18dc51d9cbea.jpg",
+      "sourceOwner": "Xiaomi MiMo"
+    },
+    {
+      "brand": "Tencent Cloud",
+      "file": "tencent.png",
+      "sourceUrl": "https://github.com/TencentCloud.png?size=80",
+      "sourceOwner": "Tencent Cloud"
+    },
+    {
+      "brand": "Volcano Engine",
+      "file": "volcengine.png",
+      "sourceUrl": "https://github.com/volcengine.png?size=80",
+      "sourceOwner": "volcengine"
+    },
+    {
+      "brand": "StepFun",
+      "file": "stepfun.png",
+      "sourceUrl": "https://github.com/stepfun-ai.png?size=80",
+      "sourceOwner": "stepfun-ai"
+    },
+    {
+      "brand": "OpenAI",
+      "file": "openai.png",
+      "sourceUrl": "https://images.ctfassets.net/j22is2dtoxu1/intercom-img-d177d076c9a5453052925143/49d5d812b0a6fcc20a14faa8c629d9fb/icon-ios-1024_401x.png",
+      "sourceOwner": "OpenAI"
+    },
+    {
+      "brand": "Anthropic",
+      "file": "anthropic.png",
+      "sourceUrl": "https://cdn.prod.website-files.com/67ce28cfec624e2b733f8a52/67d31dd7aa394792257596c5_webclip.png",
+      "sourceOwner": "Anthropic"
+    },
+    {
+      "brand": "xAI",
+      "file": "xai.png",
+      "sourceUrl": "https://avatars.githubusercontent.com/u/130314967?v=4",
+      "sourceOwner": "xAI"
+    },
+    {
+      "brand": "SiliconFlow",
+      "file": "siliconflow.png",
+      "sourceUrl": "https://github.com/siliconflow.png?size=80",
+      "sourceOwner": "siliconflow"
+    },
+    {
+      "brand": "OpenRouter",
+      "file": "openrouter-light.svg",
+      "darkFile": "openrouter-dark.svg",
+      "sourceUrl": "https://openrouter.ai/brand/logos/transparent/glyph/svg/glyph-grape-square.svg",
+      "darkSourceUrl": "https://openrouter.ai/brand/logos/transparent/glyph/svg/glyph-volt-square.svg",
+      "sourceOwner": "OpenRouter"
+    },
+    {
+      "brand": "OpenCode",
+      "file": "opencode-light.svg",
+      "darkFile": "opencode-dark.svg",
+      "sourceUrl": "https://opencode.ai/brand",
+      "sourceOwner": "OpenCode"
+    }
+  ]
+}

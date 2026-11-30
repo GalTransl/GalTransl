@@ -175,7 +175,7 @@ backendSpecific:
         modelName: gpt-5.4-mini
 ```   
 
-桌面端在「后端配置 → 新建配置」选择供应商预设，填写 API Key 后可选用预设模型、拉取模型列表或手动输入模型 ID。编辑配置时，「导入供应商预设」会更新最后一条令牌。需要配置多条连接时，先点「添加令牌」，再为新令牌选择供应商。同一方案里的每条连接都可单独选择接口协议。
+桌面端在「模型设置 → 新建配置」点选供应商，或创建自定义供应商。内置预设覆盖 OpenAI、Anthropic、xAI、Google Gemini、DeepSeek、Kimi、智谱 BigModel / Z.ai、MiniMax、阿里云百炼、小米 MiMo、腾讯 TokenHub、火山方舟、阶跃星辰、硅基流动、OpenRouter 和 OpenCode Go，以及各家的 Coding Plan / Token Plan 入口。选好后在编辑弹窗中填写 API Key，可选用预设模型、拉取模型列表或手动输入模型 ID。编辑配置时，「导入供应商预设」会更新最后一条令牌。需要配置多条连接时，先点「添加令牌」，再为新令牌选择供应商。同一方案里的每条连接都可单独选择接口协议。
 
 YAML 中的 `apiFormat` 支持 `openai-chat-completions`、`openai-responses` 和 `anthropic-messages`。缺省走 Chat Completions，沿用旧配置的 `/v1` 补全规则。显式选择协议时可填写供应商的 Base URL 或该协议的完整请求地址。Google Gemini 预设使用 Google 提供的 OpenAI 兼容接口。
 

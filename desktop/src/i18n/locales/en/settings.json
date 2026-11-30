@@ -1,8 +1,5 @@
 {
   "backendProfilesPage": {
-    "provider": "Provider",
-    "customProvider": "Custom API",
-    "configureModel": "Configure model",
     "recommendedProviders": "Recommended API providers",
     "renameFailed": "Failed to rename configuration",
     "copyFailed": "Failed to copy configuration",
@@ -13,7 +10,6 @@
     "modelCount_one": " ({{count}} model)",
     "modelCount_other": " ({{count}} models)",
     "loadProfiles_normalizeError_loadBackendConfigFailed": "Failed to load the backend configurations",
-    "handleCreate_setError_configNameRequired": "The configuration name cannot be empty",
     "handleCreate_setError_configDone": "The configuration “{{name}}” already exists",
     "handleCreate_normalizeError_createConfigFailed": "Failed to create the configuration",
     "handleSave_setError_configNameRequired": "The configuration name cannot be empty",
@@ -50,6 +46,10 @@
     "backendProfilesPageDialogHeader_message_configTranslationBackendProjectConfigTranslationBackend": "Configure the translation backend parameters; they match the translation backend settings in the project configuration.",
     "formActions_message_saveConfig": "Save configuration",
     "backendProfilesPageDialog_message_newBackendConfig": "New backend configuration",
+    "pickProviderHint": "Pick a provider to fill in its endpoint, API format, and common models, then enter your API key in the configuration.",
+    "codingPlanWarning": "Using a Coding Plan for high-concurrency translation may result in account suspension. Use with caution.",
+    "createCustomProvider": "Create custom provider",
+    "newProviderName": "New provider",
     "field_message_configName": "Configuration name",
     "field_placeholder_gpt5": "e.g. gpt5",
     "field_message_configNameCreateChangeEdit": "You can rename the configuration later in the edit dialog.",

@@ -30,7 +30,9 @@ import {
 import { normalizeError } from '../lib/errors';
 import { openExternalUrl } from '../lib/externalLink';
 import { formatProfileLabel, getProfileMeta, getProfileModelNames } from '../lib/backendProfile';
-import { createModelBackend, MODEL_PROVIDERS } from '../lib/modelProviders';
+import { createModelBackend, MODEL_PROVIDERS, uniqueProfileName } from '../lib/modelProviders';
+import type { ModelProvider } from '../lib/modelProviders';
+import { ProviderLogo } from '../components/ProviderLogo';
 
 type ProfileEntry = {
   name: string;
@@ -87,8 +89,6 @@ export function BackendProfilesPage() {
 
   // New-profile dialog state
   const [showNewDialog, setShowNewDialog] = useState(false);
-  const [newProfileName, setNewProfileName] = useState('');
-  const [newProviderId, setNewProviderId] = useState('');
 
   // silent：新建/保存/改名/复制/删除后就地刷新，不进 loading 态把整张列表卸载掉（滚动位置会被重置）
   const loadProfiles = useCallback(async (opts?: { silent?: boolean }): Promise<ProfileEntry[]> => {
@@ -138,8 +138,6 @@ export function BackendProfilesPage() {
   }, []);
 
   const openNewDialog = useCallback(() => {
-    setNewProfileName('');
-    setNewProviderId('');
     setShowNewDialog(true);
     setError(null);
     setSaveSuccess(false);
@@ -150,21 +148,14 @@ export function BackendProfilesPage() {
     setError(null);
   }, []);
 
-  const handleCreate = () => {
-    const name = newProfileName.trim();
-    if (!name) {
-      setError(uiMessage("settings:backendProfilesPage.handleCreate_setError_configNameRequired"));
-      return;
-    }
-    if (profiles.some((p) => p.name === name)) {
-      setError(uiMessage("settings:backendProfilesPage.handleCreate_setError_configDone", { name: name }));
-      return;
-    }
-    const provider = MODEL_PROVIDERS.find((item) => item.id === newProviderId);
+  // 选完供应商直接进编辑弹窗；默认名取供应商名，重名时往后编号，想改名在编辑弹窗里改。
+  const handleCreate = (provider?: ModelProvider) => {
+    const base = provider ? translate(provider.nameKey) : translate("settings:backendProfilesPage.newProviderName");
     setError(null);
+    setSaveSuccess(false);
     setShowNewDialog(false);
     setEditingOriginalName('');
-    setEditingName(name);
+    setEditingName(uniqueProfileName(base, profiles.map((p) => p.name)));
     setEditingConfig({ 'OpenAI-Compatible': createModelBackend(provider) });
     setIsEditing(true);
   };
@@ -517,53 +508,44 @@ export function BackendProfilesPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="new-profile-dialog-title"
+          aria-describedby="new-profile-coding-plan-warning"
           onClick={closeNewDialog}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') { e.preventDefault(); closeNewDialog(); }
+          }}
         >
           <div
-            className="backend-profiles-page__dialog"
+            className="backend-profiles-page__dialog backend-profiles-page__dialog--wide"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3
-              id="new-profile-dialog-title"
-              className="backend-profiles-page__dialog-title"
-            >{translate("settings:backendProfilesPage.backendProfilesPageDialog_message_newBackendConfig")}</h3>
-            <label className="field">
-              <span>{translate("settings:backendProfilesPage.provider")}</span>
-              <CustomSelect value={newProviderId} aria-label={translate("settings:backendProfilesPage.provider")}
-                onChange={(event) => {
-                  const provider = MODEL_PROVIDERS.find((item) => item.id === event.target.value);
-                  const previous = MODEL_PROVIDERS.find((item) => item.id === newProviderId);
-                  if (!newProfileName.trim() || newProfileName === previous?.name) setNewProfileName(provider?.name ?? '');
-                  setNewProviderId(event.target.value);
-                  setError(null);
-                }}>
-                <option value="">{translate("settings:backendProfilesPage.customProvider")}</option>
-                {MODEL_PROVIDERS.map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
-              </CustomSelect>
-            </label>
-            <label className="field">
-              <span>{translate("settings:backendProfilesPage.field_message_configName")}</span>
-              <input
-                type="text"
-                value={newProfileName}
-                onChange={(e) => setNewProfileName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); handleCreate(); }
-                  else if (e.key === 'Escape') { e.preventDefault(); closeNewDialog(); }
-                }}
-                placeholder={translate("settings:backendProfilesPage.field_placeholder_gpt5")}
-                autoFocus
-              />
-              <span className="field__hint">{translate("settings:backendProfilesPage.field_message_configNameCreateChangeEdit")}</span>
-            </label>
-            {error && <InlineFeedback tone="error" description={error} />}
+            <header className="backend-profiles-page__dialog-header">
+              <h3
+                id="new-profile-dialog-title"
+                className="backend-profiles-page__dialog-title"
+              >{translate("settings:backendProfilesPage.backendProfilesPageDialog_message_newBackendConfig")}</h3>
+              <p className="backend-profiles-page__dialog-subtitle">{translate("settings:backendProfilesPage.pickProviderHint")}</p>
+              <p id="new-profile-coding-plan-warning" className="backend-profiles-page__dialog-subtitle backend-profiles-page__dialog-subtitle--warning">
+                {translate("settings:backendProfilesPage.codingPlanWarning")}
+              </p>
+            </header>
+            <div className="backend-profiles-page__dialog-body">
+              <div className="provider-picker">
+                <button type="button" className="provider-picker__item" onClick={() => handleCreate()} autoFocus>
+                  <span className="provider-logo provider-logo--placeholder" aria-hidden="true"><Icon name="plus" /></span>
+                  <span className="provider-picker__name">{translate("settings:backendProfilesPage.createCustomProvider")}</span>
+                  <Icon name="chevron-right" className="provider-picker__chevron" />
+                </button>
+                {MODEL_PROVIDERS.map((provider) => (
+                  <button key={provider.id} type="button" className="provider-picker__item" title={provider.endpoint}
+                    onClick={() => handleCreate(provider)}>
+                    <ProviderLogo logo={provider.logo} />
+                    <span className="provider-picker__name">{translate(provider.nameKey)}</span>
+                    <Icon name="chevron-right" className="provider-picker__chevron" />
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="form-actions">
-              <Button
-                onClick={handleCreate}
-                disabled={!newProfileName.trim()}
-              >
-                {translate("settings:backendProfilesPage.configureModel")}
-              </Button>
               <Button variant="secondary" onClick={closeNewDialog}>{translate("common:actions.cancel")}</Button>
             </div>
           </div>

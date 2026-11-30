@@ -145,6 +145,11 @@
   line-height: 1.5;
 }
 
+.backend-profiles-page__dialog-subtitle--warning {
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
 .backend-profiles-page__dialog-body {
   flex: 1;
   min-height: 0;
@@ -164,6 +169,90 @@
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+
+/* 新建配置：供应商卡片两列网格，弹窗内部滚动 */
+.provider-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+@media (max-width: 640px) {
+  .provider-picker {
+    grid-template-columns: 1fr;
+  }
+}
+
+.provider-picker__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 64px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.provider-picker__item:hover {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.provider-picker__item:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.provider-picker__name {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.provider-picker__chevron {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.provider-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.provider-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.provider-logo--placeholder {
+  background: var(--color-neutral-soft);
+  color: var(--color-text-muted);
+  font-size: 18px;
+}
+
+.provider-logo__dark,
+:root[data-theme='dark'] .provider-logo__light {
+  display: none;
+}
+
+:root[data-theme='dark'] .provider-logo__dark {
+  display: block;
 }
 
 @keyframes bpDialogFadeIn {
