@@ -5,7 +5,7 @@ import os
 import math
 import wave
 import struct
-from GalTransl import LOGGER
+from GalTransl import GALTRANSL_USER_AGENT, LOGGER
 from GalTransl.CSentense import CSentense
 from GalTransl.GTPlugin import GTextPlugin
 
@@ -182,6 +182,7 @@ class ServerChanNotifier(GTextPlugin):
 
         headers = {
             "Authorization": f"Bearer {self.openai_api_key}",
+            "User-Agent": GALTRANSL_USER_AGENT,
             "Content-Type": "application/json"
         }
 

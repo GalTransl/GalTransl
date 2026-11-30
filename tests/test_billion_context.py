@@ -9,6 +9,7 @@ import pytest
 
 from GalTransl.Agent.billion_context import BillionContextSession, text_tokens
 from GalTransl.Agent.core import AgentStopRequested
+from GalTransl.Agent.llm_backend import LLMBackend
 from GalTransl.Agent.models import AgentState, AgentToolError
 from GalTransl.Agent.registry import AgentRuntime
 from GalTransl.Agent.runner import AgentRunner
@@ -353,8 +354,8 @@ def test_both_domains_share_core_dispatch_and_request_projection(tmp_path, runne
 
 def test_switch_off_default_and_next_turn_activation(tmp_path, monkeypatch):
     from GalTransl.Agent import runner as module
-    backend = SimpleNamespace(client=object(), model="model", context_window=12000, prompt_caching=False, reasoning_kwargs={})
-    monkeypatch.setattr(module, "resolve_llm_backend", lambda _: backend)
+    backend = LLMBackend(client=object(), model="model", context_window=12000, prompt_caching=False)
+    monkeypatch.setattr(module, "resolve_llm_backend", lambda _, *, session_id="": backend)
     enabled = False
     monkeypatch.setattr(module, "load_app_settings", lambda: {"billionContextEnabled": enabled, "extractionBillionContextEnabled": enabled})
     runner = AgentRunner(AgentState())
@@ -425,9 +426,8 @@ def configured_runner(tmp_path, runner_type, monkeypatch, create, window=256000)
         runner = AgentRunner(state)
         runner._store = store
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
-    backend = SimpleNamespace(client=client, model="fixture", context_window=window,
-                              prompt_caching=False, reasoning_kwargs={})
-    monkeypatch.setattr(module, "resolve_llm_backend", lambda _: backend)
+    backend = LLMBackend(client=client, model="fixture", context_window=window, prompt_caching=False)
+    monkeypatch.setattr(module, "resolve_llm_backend", lambda _, *, session_id="": backend)
     monkeypatch.setattr(module, "load_app_settings", lambda: {"billionContextEnabled": True, "extractionBillionContextEnabled": True})
     return runner
 
@@ -571,12 +571,11 @@ def test_deleted_session_cannot_be_recreated_by_late_backend_resolution(tmp_path
     from GalTransl.Agent import runner as module
     runner = AgentRunner(AgentState(messages=history()))
     runner._store = SessionStore("project", "deleted", directory=str(tmp_path))
-    def resolve(_):
+    def resolve(_, *, session_id=""):
         runner.stop_event.set()
         runner.close_store()
         runner._store.clear()
-        return SimpleNamespace(client=object(), model="fixture", context_window=128000,
-                               prompt_caching=False, reasoning_kwargs={})
+        return LLMBackend(client=object(), model="fixture", context_window=128000, prompt_caching=False)
     monkeypatch.setattr(module, "resolve_llm_backend", resolve)
     monkeypatch.setattr(module, "load_app_settings", lambda: {"billionContextEnabled": True, "extractionBillionContextEnabled": True})
     with pytest.raises(AgentStopRequested):

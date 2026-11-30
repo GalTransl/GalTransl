@@ -3554,14 +3554,13 @@ def build_handler(registry: JobRegistry):
                         self._send_json({"error": "后端配置中的 API token 无效"}, status=HTTPStatus.BAD_REQUEST)
                         return
 
-                    import re as _re
-                    if endpoint.endswith("/chat/completions"):
-                        endpoint = endpoint.replace("/chat/completions", "")
-                    if not _re.search(r"/v\d+", endpoint):
-                        base_path = "/v1"
-                    else:
-                        base_path = ""
-                    base_url = endpoint.strip("/") + base_path
+                    from GalTransl.ModelAPI import create_chat, opencode_session_headers, resolve_model_endpoint
+
+                    try:
+                        api_format, base_url = resolve_model_endpoint(endpoint or "", token_entry.get("apiFormat"))
+                    except ValueError as exc:
+                        self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                        return
 
                     src_names = [str(n.get("src_name", "")) for n in untranslated if str(n.get("src_name", "")).strip()]
                     if not src_names:
@@ -3594,8 +3593,8 @@ def build_handler(registry: JobRegistry):
                     from openai import OpenAI
                     from GalTransl.Reasoning import build_reasoning_kwargs
 
-                    client = OpenAI(api_key=api_key, base_url=base_url)
-                    stream = client.chat.completions.create(
+                    client = OpenAI(api_key=api_key, base_url=base_url, default_headers=opencode_session_headers(base_url))
+                    stream = create_chat(client, api_format,
                         model=model_name,
                         messages=[
                             {"role": "system", "content": system_prompt},
@@ -4445,24 +4444,21 @@ def build_handler(registry: JobRegistry):
             if path == "/api/openai-models":
                 try:
                     payload = self._read_json_body()
-                    endpoint = str(payload.get("endpoint", "")).strip() or "https://api.openai.com"
+                    endpoint = str(payload.get("endpoint") or "")
                     token = str(payload.get("token", "")).strip()
                     proxy = payload.get("proxy")
                     timeout = float(payload.get("timeout", 15))
 
-                    base = endpoint.rstrip("/")
-                    if base.endswith("/v1"):
-                        url = base + "/models"
-                    elif base.rstrip("/").endswith("/models"):
-                        url = base
-                    else:
-                        url = base + "/v1/models"
+                    from GalTransl.ModelAPI import model_list_ids, model_list_request
+
+                    api_format = payload.get("apiFormat")
+                    url, headers = model_list_request(endpoint, api_format, token)
 
                     import urllib.request
                     import urllib.error
                     req = urllib.request.Request(url, method="GET")
-                    if token:
-                        req.add_header("Authorization", f"Bearer {token}")
+                    for key, value in headers.items():
+                        req.add_header(key, value)
                     req.add_header("Accept", "application/json")
 
                     opener_args = []
@@ -4506,36 +4502,11 @@ def build_handler(registry: JobRegistry):
                         self._send_json({"error": "响应不是合法的 JSON"}, status=HTTPStatus.BAD_GATEWAY)
                         return
 
-                    # OpenAI-style: {"data": [{"id": "..."}, ...]}
-                    # Some backends may return a bare list.
-                    items: list[Any] = []
-                    if isinstance(data, dict):
-                        if isinstance(data.get("data"), list):
-                            items = data["data"]
-                        elif isinstance(data.get("models"), list):
-                            items = data["models"]
-                    elif isinstance(data, list):
-                        items = data
-
-                    models: list[str] = []
-                    for item in items:
-                        if isinstance(item, str):
-                            models.append(item)
-                        elif isinstance(item, dict):
-                            mid = item.get("id") or item.get("name") or item.get("model")
-                            if isinstance(mid, str) and mid:
-                                models.append(mid)
-                    # De-duplicate while preserving order.
-                    seen = set()
-                    unique_models: list[str] = []
-                    for m in models:
-                        if m not in seen:
-                            seen.add(m)
-                            unique_models.append(m)
-
-                    self._send_json({"models": unique_models, "url": url})
+                    self._send_json({"models": model_list_ids(data, url, api_format), "url": url})
                 except json.JSONDecodeError:
                     self._send_json({"error": "invalid json body"}, status=HTTPStatus.BAD_REQUEST)
+                except ValueError as exc:
+                    self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
                 except Exception as exc:
                     self._send_json({"error": f"failed to fetch models: {exc}"}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
                 return

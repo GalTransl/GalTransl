@@ -1480,20 +1480,21 @@ export async function renameBackendProfile(oldName: string, newName: string) {
 
 // ---- OpenAI-Compatible model list query ----
 
-export interface FetchOpenAIModelsPayload {
+export interface FetchModelListPayload {
   endpoint: string;
   token: string;
+  apiFormat?: string;
   proxy?: { http?: string; https?: string } | string | null;
   timeout?: number;
 }
 
-export interface FetchOpenAIModelsResponse {
+export interface FetchModelListResponse {
   models: string[];
   url: string;
 }
 
-export async function fetchOpenAIModels(payload: FetchOpenAIModelsPayload) {
-  return apiRequest<FetchOpenAIModelsResponse>('/api/openai-models', {
+export async function fetchModelList(payload: FetchModelListPayload) {
+  return apiRequest<FetchModelListResponse>('/api/openai-models', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),

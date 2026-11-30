@@ -1,6 +1,7 @@
 """每批独立的工具翻译：通过译文补丁分组写入结果。"""
 
 import json
+from GalTransl.ModelAPI import MODEL_API_HISTORY
 from contextvars import ContextVar
 from copy import copy
 
@@ -398,9 +399,11 @@ class ForGalToolTranslate(ForGalJsonTranslate):
                 if missing_tool_retries >= 3:
                     break
                 assistant = {"role": "assistant", "content": content or ""}
-                if reasoning.get("text"):
+                if history := reasoning.get(MODEL_API_HISTORY):
+                    assistant[MODEL_API_HISTORY] = history
+                if reasoning.get("text") and reasoning.get("field"):
                     reasoning_field = reasoning["field"]
-                if reasoning_field:
+                if reasoning_field and reasoning.get("field") != "":
                     assistant[reasoning_field] = reasoning.get("text", "")
                 messages.append(assistant)
                 messages.append({
@@ -410,9 +413,11 @@ class ForGalToolTranslate(ForGalJsonTranslate):
                 continue
             missing_tool_retries = 0
             assistant = {"role": "assistant", "content": content or "", "tool_calls": calls}
-            if reasoning.get("text"):
+            if history := reasoning.get(MODEL_API_HISTORY):
+                assistant[MODEL_API_HISTORY] = history
+            if reasoning.get("text") and reasoning.get("field"):
                 reasoning_field = reasoning["field"]
-            if reasoning_field:
+            if reasoning_field and reasoning.get("field") != "":
                 assistant[reasoning_field] = reasoning.get("text", "")
             messages.append(assistant)
             for call in calls:

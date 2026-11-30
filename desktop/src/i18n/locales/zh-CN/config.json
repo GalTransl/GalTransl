@@ -1,7 +1,7 @@
 {
   "backendSettingsSection": {
     "backendSettingsSection_title_translationBackend": "翻译后端",
-    "backendSettingsSection_description_openAISakuraModelProxyConfig": "OpenAI兼容接口、Sakura本地模型和代理配置。",
+    "backendSettingsSection_description_openAISakuraModelProxyConfig": "在线模型接口、Sakura 本地模型和代理配置。",
     "field_message_backendConfig": "全局后端配置",
     "field_message_default": "跟随全局默认",
     "field_message_projectConfig": "不使用（使用项目自身配置）",

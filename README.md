@@ -160,7 +160,7 @@
 ```yaml
 # 翻译后端相关设置
 backendSpecific:
-  OpenAI-Compatible: # (ForGal/ForNovel/GenDic)OpenAI API兼容接口通用
+  OpenAI-Compatible: # 在线模型连接的配置段
     tokens:
       - token: sk-example-key1
         endpoint: https://api.deepseek.com # 请求地址，加不加v1都可以
@@ -169,9 +169,21 @@ backendSpecific:
         endpoint: https://openrouter.ai/api/v1/chat/completions # /chat/completions结尾则不自动补v1
         modelName: deepseek/deepseek-chat-v3-0324:free
         stream: true # 支持为单个token设置流式请求
+      - token: sk-example-key3
+        endpoint: https://api.openai.com/v1
+        apiFormat: openai-responses
+        modelName: gpt-5.4-mini
 ```   
 
-思考等级在「后端配置」中设置，也可在 `OpenAI-Compatible` 段或单个令牌中填写 `reasoningEffort: none/minimal/low/medium/high/xhigh/max`，对应请求参数 `reasoning_effort`。全局未配置时不发送，令牌未配置时跟随全局；不会根据模型名称或地址自动设置，支持的等级以服务文档为准。
+桌面端在「后端配置 → 新建配置」选择供应商预设，填写 API Key 后可选用预设模型、拉取模型列表或手动输入模型 ID。编辑配置时，「导入供应商预设」会更新最后一条令牌。需要配置多条连接时，先点「添加令牌」，再为新令牌选择供应商。同一方案里的每条连接都可单独选择接口协议。
+
+YAML 中的 `apiFormat` 支持 `openai-chat-completions`、`openai-responses` 和 `anthropic-messages`。缺省走 Chat Completions，沿用旧配置的 `/v1` 补全规则。显式选择协议时可填写供应商的 Base URL 或该协议的完整请求地址。Google Gemini 预设使用 Google 提供的 OpenAI 兼容接口。
+
+发往模型服务的请求统一使用 `GalTransl/<版本号>` 作为 User-Agent，包括拉取模型列表和可用性检测。
+
+使用 OpenCode Go 订阅时，按模型选择 Chat Completions、Responses 或 Messages 预设，再填写 OpenCode API Key。预设使用 `https://opencode.ai/inference/go` 下对应协议的地址。GalTransl 会自动发送 `x-opencode-session`，翻译及提取 Agent 在同一会话中沿用同一个值，批量翻译在同一条令牌连接上重试时也会沿用。
+
+思考等级可在桌面端设置，也可在 `OpenAI-Compatible` 段或单个令牌中填写 `reasoningEffort: none/minimal/low/medium/high/xhigh/max`。令牌未配置时跟随全局。Chat Completions 使用 `reasoning_effort`，Responses 使用 `reasoning.effort`，Anthropic Messages 对支持 Adaptive Thinking 的模型使用 `output_config.effort`。支持的档位以模型文档为准。
 
 * 一些收费api转发项目，例如：[硅基流动](https://cloud.siliconflow.cn/i/SvDatvsk)（modelName: "deepseek-ai/DeepSeek-V3.1-Terminus"）、[oaipro](https://api.oaipro.com/register?aff=ceAU)等等，以上只是举例，更多中转可以谷歌，本项目不担保它们的稳定性及可用性。   
    

@@ -30,6 +30,7 @@ import {
 import { normalizeError } from '../lib/errors';
 import { openExternalUrl } from '../lib/externalLink';
 import { formatProfileLabel, getProfileMeta, getProfileModelNames } from '../lib/backendProfile';
+import { createModelBackend, MODEL_PROVIDERS } from '../lib/modelProviders';
 
 type ProfileEntry = {
   name: string;
@@ -87,7 +88,7 @@ export function BackendProfilesPage() {
   // New-profile dialog state
   const [showNewDialog, setShowNewDialog] = useState(false);
   const [newProfileName, setNewProfileName] = useState('');
-  const [creating, setCreating] = useState(false);
+  const [newProviderId, setNewProviderId] = useState('');
 
   // silent：新建/保存/改名/复制/删除后就地刷新，不进 loading 态把整张列表卸载掉（滚动位置会被重置）
   const loadProfiles = useCallback(async (opts?: { silent?: boolean }): Promise<ProfileEntry[]> => {
@@ -138,18 +139,18 @@ export function BackendProfilesPage() {
 
   const openNewDialog = useCallback(() => {
     setNewProfileName('');
+    setNewProviderId('');
     setShowNewDialog(true);
     setError(null);
     setSaveSuccess(false);
   }, []);
 
   const closeNewDialog = useCallback(() => {
-    if (creating) return;
     setShowNewDialog(false);
-    setNewProfileName('');
-  }, [creating]);
+    setError(null);
+  }, []);
 
-  const handleCreate = useCallback(async () => {
+  const handleCreate = () => {
     const name = newProfileName.trim();
     if (!name) {
       setError(uiMessage("settings:backendProfilesPage.handleCreate_setError_configNameRequired"));
@@ -159,36 +160,14 @@ export function BackendProfilesPage() {
       setError(uiMessage("settings:backendProfilesPage.handleCreate_setError_configDone", { name: name }));
       return;
     }
-    setCreating(true);
+    const provider = MODEL_PROVIDERS.find((item) => item.id === newProviderId);
     setError(null);
-    try {
-      const newConfig = JSON.parse(JSON.stringify(DEFAULT_BACKEND_CONFIG));
-      await createBackendProfile(name, newConfig);
-      // 还没有默认配置时（通常是第一次使用），新建的配置直接当默认，
-      // 否则「跟随全局默认」的项目仍然是「未配置后端」。
-      if (!getDefaultBackendProfile()) {
-        setDefaultBackendProfile(name);
-        setDefaultProfileState(name);
-      }
-      if (!getAgentDefaultBackendProfile()) {
-        setAgentDefaultBackendProfile(name);
-        setAgentDefaultState(name);
-      }
-      setSaveSuccess(true);
-      setShowNewDialog(false);
-      setNewProfileName('');
-      await loadProfiles({ silent: true });
-      // Immediately open the edit dialog for the new profile
-      setEditingOriginalName(name);
-      setEditingName(name);
-      setEditingConfig(newConfig);
-      setIsEditing(true);
-    } catch (err) {
-      setError(normalizeError(err, uiMessage("settings:backendProfilesPage.handleCreate_normalizeError_createConfigFailed")));
-    } finally {
-      setCreating(false);
-    }
-  }, [newProfileName, profiles, loadProfiles]);
+    setShowNewDialog(false);
+    setEditingOriginalName('');
+    setEditingName(name);
+    setEditingConfig({ 'OpenAI-Compatible': createModelBackend(provider) });
+    setIsEditing(true);
+  };
 
   const handleEdit = useCallback((entry: ProfileEntry) => {
     setIsEditing(true);
@@ -216,7 +195,7 @@ export function BackendProfilesPage() {
     }
     const originalName = editingOriginalName.trim();
     const renaming = Boolean(originalName) && originalName !== name;
-    if (renaming && profiles.some((p) => p.name === name)) {
+    if (originalName !== name && profiles.some((p) => p.name === name)) {
       setError(uiMessage("settings:backendProfilesPage.handleCreate_setError_configDone", { name: name }));
       return;
     }
@@ -230,6 +209,14 @@ export function BackendProfilesPage() {
       configSaved = true;
       if (renaming) {
         await renameBackendProfile(originalName, name);
+      }
+      if (!originalName && !getDefaultBackendProfile()) {
+        setDefaultBackendProfile(name);
+        setDefaultProfileState(name);
+      }
+      if (!originalName && !getAgentDefaultBackendProfile()) {
+        setAgentDefaultBackendProfile(name);
+        setAgentDefaultState(name);
       }
       setSaveSuccess(true);
       setIsEditing(false);
@@ -541,30 +528,43 @@ export function BackendProfilesPage() {
               className="backend-profiles-page__dialog-title"
             >{translate("settings:backendProfilesPage.backendProfilesPageDialog_message_newBackendConfig")}</h3>
             <label className="field">
+              <span>{translate("settings:backendProfilesPage.provider")}</span>
+              <CustomSelect value={newProviderId} aria-label={translate("settings:backendProfilesPage.provider")}
+                onChange={(event) => {
+                  const provider = MODEL_PROVIDERS.find((item) => item.id === event.target.value);
+                  const previous = MODEL_PROVIDERS.find((item) => item.id === newProviderId);
+                  if (!newProfileName.trim() || newProfileName === previous?.name) setNewProfileName(provider?.name ?? '');
+                  setNewProviderId(event.target.value);
+                  setError(null);
+                }}>
+                <option value="">{translate("settings:backendProfilesPage.customProvider")}</option>
+                {MODEL_PROVIDERS.map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
+              </CustomSelect>
+            </label>
+            <label className="field">
               <span>{translate("settings:backendProfilesPage.field_message_configName")}</span>
               <input
                 type="text"
                 value={newProfileName}
                 onChange={(e) => setNewProfileName(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') { e.preventDefault(); void handleCreate(); }
+                  if (e.key === 'Enter') { e.preventDefault(); handleCreate(); }
                   else if (e.key === 'Escape') { e.preventDefault(); closeNewDialog(); }
                 }}
                 placeholder={translate("settings:backendProfilesPage.field_placeholder_gpt5")}
                 autoFocus
-                disabled={creating}
               />
               <span className="field__hint">{translate("settings:backendProfilesPage.field_message_configNameCreateChangeEdit")}</span>
             </label>
             {error && <InlineFeedback tone="error" description={error} />}
             <div className="form-actions">
               <Button
-                onClick={() => void handleCreate()}
-                disabled={creating || !newProfileName.trim()}
+                onClick={handleCreate}
+                disabled={!newProfileName.trim()}
               >
-                {creating ? translate("settings:backendProfilesPage.formActions_message_create") : translate("settings:backendProfilesPage.formActions_message_createVariant2")}
+                {translate("settings:backendProfilesPage.configureModel")}
               </Button>
-              <Button variant="secondary" onClick={closeNewDialog} disabled={creating}>{translate("common:actions.cancel")}</Button>
+              <Button variant="secondary" onClick={closeNewDialog}>{translate("common:actions.cancel")}</Button>
             </div>
           </div>
         </div>

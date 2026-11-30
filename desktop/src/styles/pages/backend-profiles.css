@@ -572,6 +572,13 @@
   right: 0;
 }
 
+:where(.model-name-combo__panel button) {
+  width: 100%;
+  border: 0;
+  background-color: transparent;
+  text-align: start;
+}
+
 .model-name-row__fetch-btn {
   flex-shrink: 0;
   font-size: 12px;

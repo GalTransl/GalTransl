@@ -1,7 +1,7 @@
 {
   "backendSettingsSection": {
     "backendSettingsSection_title_translationBackend": "Translation backend",
-    "backendSettingsSection_description_openAISakuraModelProxyConfig": "OpenAI-compatible APIs, the Sakura local model and proxy settings.",
+    "backendSettingsSection_description_openAISakuraModelProxyConfig": "Hosted model APIs, the Sakura local model and proxy settings.",
     "field_message_backendConfig": "Global backend configuration",
     "field_message_default": "Follow the global default",
     "field_message_projectConfig": "Do not use (use the project’s own configuration)",

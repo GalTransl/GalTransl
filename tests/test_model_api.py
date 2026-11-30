@@ -1,0 +1,301 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import threading
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.request import OpenerDirector, Request, urlopen
+
+import pytest
+from openai import AsyncOpenAI, DefaultHttpxClient, OpenAI
+
+from GalTransl import GALTRANSL_VERSION
+from GalTransl.Agent.llm_backend import resolve_llm_backend
+from GalTransl.ModelAPI import (
+    ANTHROPIC_MESSAGES, CHAT_COMPLETIONS, MODEL_API_HISTORY, RESPONSES,
+    create_chat, create_chat_async, model_list_request, resolve_model_endpoint,
+)
+from GalTransl.server import JobRegistry, build_handler
+
+
+_TOOLS = [{"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}]
+_MESSAGES = [
+    {"role": "system", "content": "Translate names"},
+    {"role": "user", "content": [{"type": "text", "text": "Read the label"},
+                                  {"type": "image_url", "image_url": {"url": "data:image/png;base64,AA=="}}]},
+]
+
+
+@contextmanager
+def _serve(handler):
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        worker = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
+        worker.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            worker.join()
+
+
+@pytest.fixture
+def provider():
+    requests, replies = [], []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.do_POST()
+
+        def do_POST(self):
+            payload = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            requests.append((self.path, dict((key.lower(), value) for key, value in self.headers.items()),
+                             json.loads(payload) if payload else None))
+            reply = replies.pop(0)
+            if isinstance(reply, list):
+                raw = "".join(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in reply).encode()
+                media_type = "text/event-stream"
+            else:
+                raw, media_type = json.dumps(reply).encode(), "application/json"
+            self.send_response(200)
+            self.send_header("Content-Type", media_type)
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    with _serve(Handler) as url:
+        yield url, requests, replies
+
+
+def test_responses_stream_keeps_encrypted_reasoning_with_its_tool_call(provider):
+    url, requests, replies = provider
+    reasoning = {"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "encrypted"}
+    call = {"type": "function_call", "id": "fc_1", "call_id": "call_1", "name": "lookup", "arguments": '{"q":1}'}
+    replies.extend([
+        [{"type": "response.output_item.added", "output_index": 1, "item": {**call, "arguments": ""}},
+         {"type": "response.function_call_arguments.delta", "output_index": 1, "delta": '{"q":'},
+         {"type": "response.function_call_arguments.delta", "output_index": 1, "delta": "1}"},
+         {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "output": [reasoning, call],
+                                                       "usage": {"input_tokens": 40, "output_tokens": 10}}}],
+        {"id": "resp_2", "status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": "译文"}]}]},
+    ])
+    profile = {"OpenAI-Compatible": {"tokens": [{"endpoint": url + "/gateway/responses", "apiFormat": RESPONSES,
+                                                 "modelName": "test", "token": "test-key"}]}}
+    backend = resolve_llm_backend(profile)
+    with backend.client as client:
+        chunks = list(create_chat(client, backend.api_format, model=backend.model, messages=_MESSAGES, tools=_TOOLS,
+                                  stream=True, reasoning_effort="medium", max_completion_tokens=200))
+        final = chunks[-1]
+        assert final.choices[0].finish_reason == "tool_calls"
+        assert final.usage.prompt_tokens == 40
+        deltas = [choice.delta.tool_calls[0] for chunk in chunks for choice in chunk.choices if choice.delta.tool_calls]
+        assert deltas[0].id == "call_1"
+        arguments = "".join(delta.function.arguments or "" for delta in deltas)
+        assert arguments == call["arguments"]
+        messages = [*_MESSAGES,
+                    {"role": "assistant", MODEL_API_HISTORY: getattr(final.choices[0].delta, MODEL_API_HISTORY)},
+                    {"role": "tool", "tool_call_id": "call_1", "content": "tool result"}]
+        response = create_chat(client, backend.api_format, model=backend.model, messages=messages, tools=_TOOLS)
+    assert response.choices[0].message.content == "译文"
+    path, headers, first = requests[0]
+    assert path == "/gateway/responses"
+    assert headers["authorization"] == "Bearer test-key"
+    assert all(headers["user-agent"] == f"GalTransl/{GALTRANSL_VERSION}" for _, headers, _ in requests)
+    assert first["input"][-1]["content"][-1]["type"] == "input_image"
+    assert first["tools"][0]["name"] == "lookup"
+    assert first["max_output_tokens"] == 200
+    assert first["store"] is False
+    assert first["reasoning"] == {"effort": "medium", "summary": "auto"}
+    assert first["include"] == ["reasoning.encrypted_content"]
+    assert requests[1][2]["input"][-3:] == [reasoning, call, {"type": "function_call_output", "call_id": "call_1", "output": "tool result"}]
+
+
+def test_anthropic_async_stream_and_nonstream_share_the_same_history(provider):
+    url, requests, replies = provider
+    tool_block = {"type": "tool_use", "id": "toolu_1", "name": "lookup", "input": {}}
+    signed_block = {"type": "thinking", "thinking": "trace", "signature": "signed"}
+    replies.extend([
+        [{"type": "message_start", "message": {"id": "msg_1", "usage": {"input_tokens": 10, "cache_read_input_tokens": 20}}},
+         {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}},
+         {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "trace"}},
+         {"type": "content_block_delta", "index": 0, "delta": {"type": "signature_delta", "signature": "signed"}},
+         {"type": "content_block_stop", "index": 0},
+         {"type": "content_block_start", "index": 1, "content_block": tool_block},
+         {"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta", "partial_json": '{"q":1}'}},
+         {"type": "content_block_stop", "index": 1},
+         {"type": "message_delta", "delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 5}},
+         {"type": "message_stop"}],
+        {"id": "msg_2", "stop_reason": "end_turn", "content": [{"type": "text", "text": "Done"}]},
+    ])
+
+    async def run():
+        async with AsyncOpenAI(api_key="private-test", base_url=url + "/anthropic/v1", max_retries=0) as client:
+            stream = await create_chat_async(client, ANTHROPIC_MESSAGES, model="test", messages=_MESSAGES,
+                                             tools=_TOOLS, stream=True, reasoning_effort="high")
+            chunks = [chunk async for chunk in stream]
+            final = chunks[-1]
+            assert final.choices[0].finish_reason == "tool_calls"
+            assert final.usage.prompt_tokens == 30
+            assert final.usage.prompt_tokens_details.cached_tokens == 20
+            assert chunks[0].choices[0].delta.reasoning_content == "trace"
+            messages = [*_MESSAGES,
+                        {"role": "assistant", MODEL_API_HISTORY: getattr(final.choices[0].delta, MODEL_API_HISTORY)},
+                        {"role": "tool", "tool_call_id": "toolu_1", "content": "found"}]
+            return await create_chat_async(client, ANTHROPIC_MESSAGES, model="test", messages=messages, tools=_TOOLS)
+
+    assert asyncio.run(run()).choices[0].message.content == "Done"
+    path, headers, first = requests[0]
+    assert path == "/anthropic/v1/messages"
+    assert headers["x-api-key"] == "private-test"
+    assert headers["anthropic-version"] == "2023-06-01"
+    assert "authorization" not in headers
+    assert all(headers["user-agent"] == f"GalTransl/{GALTRANSL_VERSION}" for _, headers, _ in requests)
+    assert first["system"][0]["text"] == "Translate names"
+    assert first["messages"][0]["content"][1]["source"]["media_type"] == "image/png"
+    assert first["output_config"] == {"effort": "high"}
+    assert requests[1][2]["messages"][-2:] == [
+        {"role": "assistant", "content": [signed_block, {**tool_block, "input": {"q": 1}}]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": [{"type": "text", "text": "found"}]}]},
+    ]
+
+
+@pytest.mark.parametrize(("protocol", "operation", "auth"), [
+    (RESPONSES, "responses", "authorization"), (ANTHROPIC_MESSAGES, "messages", "x-api-key"),
+])
+def test_model_list_route_retains_provider_path_and_authentication(provider, protocol, operation, auth):
+    url, requests, replies = provider
+    replies.append({"data": [{"id": "one"}, {"id": "one"}, {"id": "two"}]})
+    payload = {"endpoint": f"{url}/provider/v4/{operation}", "apiFormat": protocol, "token": "test-key"}
+    with _serve(build_handler(JobRegistry())) as galtransl:
+        request = Request(galtransl + "/api/openai-models", data=json.dumps(payload).encode(),
+                          headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(request, timeout=5) as response:
+            assert json.load(response)["models"] == ["one", "two"]
+    assert requests[0][0] == "/provider/v4/models"
+    assert requests[0][1][auth] == ("test-key" if auth == "x-api-key" else "Bearer test-key")
+    assert requests[0][1]["user-agent"] == f"GalTransl/{GALTRANSL_VERSION}"
+
+
+def test_chat_completions_sends_application_user_agent(provider):
+    url, requests, replies = provider
+    replies.append({"id": "chat_1", "object": "chat.completion", "created": 0, "model": "test",
+                    "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "Done"}}]})
+    with OpenAI(api_key="test-key", base_url=url + "/v1", max_retries=0) as client:
+        response = create_chat(client, model="test", messages=_MESSAGES, extra_headers={"X-Test": "kept"})
+    assert response.choices[0].message.content == "Done"
+    assert requests[0][0] == "/v1/chat/completions"
+    assert requests[0][1]["user-agent"] == f"GalTransl/{GALTRANSL_VERSION}"
+    assert requests[0][1]["x-test"] == "kept"
+
+
+def test_truncated_stream_is_not_reported_as_success(provider):
+    url, _, replies = provider
+    replies.append([{"type": "response.output_text.delta", "output_index": 0, "delta": "partial"}])
+    with OpenAI(api_key="test-key", base_url=url, max_retries=0) as client:
+        stream = create_chat(client, RESPONSES, model="test", messages=_MESSAGES, stream=True)
+        assert next(stream).choices[0].delta.content == "partial"
+        with pytest.raises(ConnectionError, match="before its final event"):
+            next(stream)
+
+
+def test_legacy_endpoint_defaults_to_chat_completions():
+    assert resolve_model_endpoint("https://api.example.com/proxy") == (CHAT_COMPLETIONS, "https://api.example.com/proxy/v1")
+    assert resolve_model_endpoint("https://api.example.com/proxy/chat/completions") == (CHAT_COMPLETIONS, "https://api.example.com/proxy")
+    assert resolve_model_endpoint("https://api.example.com/proxy", CHAT_COMPLETIONS) == (CHAT_COMPLETIONS, "https://api.example.com/proxy")
+
+
+@pytest.mark.parametrize(("protocol", "operation", "reply"), [
+    (CHAT_COMPLETIONS, "openai/v1/chat/completions",
+     {"id": "chat_1", "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "Done"}}]}),
+    (RESPONSES, "openai/v1/responses", {"id": "resp_1", "status": "completed", "output": []}),
+    (ANTHROPIC_MESSAGES, "anthropic/v1/messages", {"id": "msg_1", "stop_reason": "end_turn", "content": []}),
+])
+def test_opencode_go_agent_reuses_session_across_clients(provider, monkeypatch, protocol, operation, reply):
+    url, requests, replies = provider
+    replies.extend([reply] * 5)
+    send = DefaultHttpxClient.send
+    path = f"/inference/go/{operation}"
+    endpoint = "https://opencode.ai" + path
+
+    def redirect_to_fixture(client, request, **kwargs):
+        assert str(request.url) == endpoint
+        request.url = type(request.url)(url + path)
+        return send(client, request, **kwargs)
+
+    monkeypatch.setattr(DefaultHttpxClient, "send", redirect_to_fixture)
+    profile = {"OpenAI-Compatible": {"tokens": [{"endpoint": endpoint,
+                                                 "apiFormat": protocol, "modelName": "test", "token": "test-key"}]}}
+    for session in ("session-one", "session-one", "session-two", ""):
+        backend = resolve_llm_backend(profile, session_id=session)
+        with backend.client as client:
+            create_chat(client, backend.api_format, model=backend.model, messages=_MESSAGES, max_completion_tokens=200)
+            if not session:
+                create_chat(client, backend.api_format, model=backend.model, messages=_MESSAGES,
+                            extra_headers={"X-OpenCode-Session": "explicit-override"})
+
+    sessions = [headers["x-opencode-session"] for _, headers, _ in requests]
+    assert sessions[:3] == ["session-one", "session-one", "session-two"]
+    assert sessions[3] and sessions[3] not in sessions[:3]
+    assert sessions[4] == "explicit-override"
+    for request_path, headers, _ in requests:
+        assert request_path == path
+        assert headers["authorization"] == "Bearer test-key"
+        assert headers["user-agent"] == f"GalTransl/{GALTRANSL_VERSION}"
+        if protocol == ANTHROPIC_MESSAGES:
+            assert headers["x-api-key"] == "test-key"
+            assert headers["anthropic-version"] == "2023-06-01"
+    if protocol == CHAT_COMPLETIONS:
+        assert requests[0][2]["max_tokens"] == 200
+        assert "max_completion_tokens" not in requests[0][2]
+
+
+@pytest.mark.parametrize(("endpoint", "is_go"), [
+    ("https://opencode.ai/inference/go/anthropic/v1/messages", True),
+    ("https://opencode.ai/inference/go/openai/v1/models", True),
+    ("https://opencode.ai/zen/go/v1/messages", True),
+    ("https://opencode.ai/zen/go/anthropic/v1/models", True),
+    ("https://opencode.ai/zen/v1/messages", False),
+    ("https://opencode.ai/zen/gopher/v1/messages", False),
+    ("https://opencode.ai.example.com/zen/go/v1/messages", False),
+    ("http://opencode.ai/zen/go/v1/messages", False),
+])
+def test_opencode_go_discovery_scopes_session_header_to_official_go_endpoints(endpoint, is_go):
+    url, headers = model_list_request(endpoint, ANTHROPIC_MESSAGES, "test-key")
+    assert url.endswith("/v1/models")
+    assert bool(headers.get("x-opencode-session")) == is_go
+    if is_go:
+        assert headers["Authorization"] == "Bearer test-key"
+        if "/inference/" in endpoint:
+            assert url == "https://opencode.ai/inference/go/v1/models"
+    else:
+        assert headers["x-api-key"] == "test-key"
+
+
+def test_opencode_go_discovery_lists_only_models_that_support_selected_protocol(provider, monkeypatch):
+    url, requests, replies = provider
+    replies.append({"data": [
+        {"id": "deepseek", "api": {"chat-completions": {}}},
+        {"id": "minimax", "api": {"messages": {}}},
+        {"id": "gpt", "api": {"responses": {}}},
+        {"id": "embedding", "api": {"embeddings": {}}},
+        {"id": "old-entry"},
+    ]})
+    open_request = OpenerDirector.open
+    endpoint = "https://opencode.ai/inference/go/anthropic/v1"
+
+    def redirect_to_fixture(opener, request, *args, **kwargs):
+        if request.full_url.startswith("http://127.0.0.1:"):
+            return open_request(opener, request, *args, **kwargs)
+        assert request.full_url == "https://opencode.ai/inference/go/v1/models"
+        local = Request(url + "/inference/go/v1/models", headers=dict(request.header_items()))
+        return open_request(opener, local, *args, **kwargs)
+
+    monkeypatch.setattr(OpenerDirector, "open", redirect_to_fixture)
+    with _serve(build_handler(JobRegistry())) as galtransl:
+        payload = {"endpoint": endpoint, "apiFormat": ANTHROPIC_MESSAGES, "token": "test-key"}
+        request = Request(galtransl + "/api/openai-models", data=json.dumps(payload).encode(),
+                          headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(request, timeout=5) as response:
+            assert json.load(response)["models"] == ["minimax", "old-entry"]
+    assert requests[0][1]["authorization"] == "Bearer test-key"
+    assert requests[0][1]["x-opencode-session"]

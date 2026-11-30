@@ -10,8 +10,8 @@ from typing import Optional, Tuple
 from random import choice
 from asyncio import Queue
 from openai import OpenAI
-import re
 import httpx
+from GalTransl.ModelAPI import CHAT_COMPLETIONS, create_chat, model_operation, opencode_session_headers, resolve_model_endpoint
 from GalTransl.TerminalOutput import should_print_translation_logs, terminal_progress
 from GalTransl.Reasoning import apply_reasoning_kwargs, build_reasoning_kwargs
 
@@ -24,7 +24,7 @@ def _rejects_max_tokens(exc: BaseException) -> bool:
     """provider 是否在抱怨输出上限参数（下限/上限/不认识）。"""
     text = str(exc).lower()
     return any(name in text for name in (
-        "max_tokens", "max tokens", "max_completion_tokens", "max completion tokens",
+        "max_tokens", "max tokens", "max_completion_tokens", "max completion tokens", "max_output_tokens",
     ))
 
 
@@ -66,13 +66,16 @@ class COpenAIToken:
         stream: bool = True,
         isAvailable: bool = True,
         reasoning_kwargs: Optional[dict] = None,
+        api_format: str = CHAT_COMPLETIONS,
     ) -> None:
         self.token: str = token
         self.domain: str = domain
+        self.model_headers = opencode_session_headers(domain)
         self.model_name: str = model_name
         self.stream: bool = stream
         self.isAvailable: bool = isAvailable
         self.reasoning_kwargs: dict = reasoning_kwargs or {}
+        self.api_format = api_format
         self.avg_latency: float = 0
         self.req_count: int = 0
 
@@ -95,7 +98,6 @@ class COpenAITokenPool:
 
         token_list: list[COpenAIToken] = []
         self.pj_config = config
-        defaultEndpoint = "https://api.openai.com"
         section_name = "OpenAI-Compatible"
         backend_config = config.getBackendConfigSection(section_name)
         self.tokens: list[tuple[bool, COpenAIToken]] = []
@@ -118,11 +120,7 @@ class COpenAITokenPool:
                 token = tokenEntry["token"]
                 if "-example-" in token:
                     continue
-                domain = (
-                    tokenEntry["endpoint"]
-                    if tokenEntry.get("endpoint")
-                    else defaultEndpoint
-                )
+                api_format, domain = resolve_model_endpoint(tokenEntry.get("endpoint") or "", tokenEntry.get("apiFormat"))
                 if "modelName" in tokenEntry:
                     model_name = tokenEntry["modelName"]
                 else:
@@ -133,12 +131,6 @@ class COpenAITokenPool:
                 else:
                     is_stream = self.stream
 
-                if domain.endswith("/chat/completions"):
-                    base_path=""
-                    domain=domain.replace("/chat/completions", "")
-                else:
-                    base_path = "/v1" if not re.search(r"/v\d+", domain) else ""
-                domain=domain.strip("/") + base_path
                 token_list.append(
                     COpenAIToken(
                         token,
@@ -147,6 +139,7 @@ class COpenAITokenPool:
                         stream=is_stream,
                         isAvailable=True,
                         reasoning_kwargs=build_reasoning_kwargs(backend_config, tokenEntry),
+                        api_format=api_format,
                     )
                 )
                 pass
@@ -205,11 +198,12 @@ class COpenAITokenPool:
         st = time()
 
         try:
-            LOGGER.info(f"API URL: {token.domain}/chat/completions")
+            LOGGER.info(f"API URL: {token.domain}{model_operation(token.api_format)}")
             proxy_kwargs = build_httpx_sync_proxy_kwargs(proxy.addr if proxy else None)
             client = OpenAI(
                 api_key=token.token,
                 base_url=token.domain,
+                default_headers=token.model_headers,
                 http_client=httpx.Client(**proxy_kwargs) if proxy_kwargs else None,
             )
             # 可用性检测只关心"能否成功返回一个响应"：给个很小的输出上限避免模型做无谓生成。
@@ -227,13 +221,13 @@ class COpenAITokenPool:
 
             def _attempt(**kwargs) -> Tuple[bool, COpenAIToken]:
                 """发一次请求并判断"有没有拿到响应"（流式看首个 chunk 有没有 choices）。"""
-                response = client.chat.completions.create(**kwargs)
+                response = create_chat(client, token.api_format, **kwargs)
                 if token.stream == False:
                     return len(response.choices) > 0, token
-                for chunk in response:
-                    return len(chunk.choices) > 0, token
-                # 如果流响应为空，返回False
-                return False, token
+                if token.api_format == CHAT_COMPLETIONS:
+                    return next((len(chunk.choices) > 0 for chunk in response), False), token
+                # Native streams may send text before the request ends in an error.
+                return any(chunk.choices[0].finish_reason for chunk in response), token
 
             try:
                 return _attempt(**create_kwargs)

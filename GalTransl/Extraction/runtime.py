@@ -8,7 +8,7 @@ from collections import OrderedDict, deque
 from pathlib import Path
 from typing import Any
 
-from GalTransl.Agent.backend_http import _normalize_endpoint
+from GalTransl.ModelAPI import resolve_model_endpoint
 from GalTransl.Agent.context import _profile_context_window
 from GalTransl.Reasoning import build_reasoning_kwargs
 from GalTransl.Agent.images import save_images, user_message, user_event
@@ -37,7 +37,7 @@ def model_config(profile: Any) -> dict[str, Any]:
     if not api_key or not model:
         raise ValueError("The profile needs an API token and model name")
     return {"apiKey": api_key, "id": model,
-            "baseUrl": _normalize_endpoint(str(token.get("endpoint", ""))),
+            "baseUrl": resolve_model_endpoint(str(token.get("endpoint") or ""), token.get("apiFormat"))[1],
             "contextWindow": _profile_context_window(profile),
             "reasoningEffort": build_reasoning_kwargs(section, token).get("reasoning_effort")}
 

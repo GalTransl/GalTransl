@@ -5,10 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from GalTransl.Agent.backend_http import _normalize_endpoint
 from GalTransl.Agent.context import _llm_timeout, _profile_context_window, _resolve_prompt_caching, _serialize_for_summary
 from GalTransl.Agent.core import SUMMARY_MAX_TOKENS
 from GalTransl.Agent.prompts import COMPACT_SUMMARY_PROMPT, _validated_compact_summary
+from GalTransl.ModelAPI import ANTHROPIC_MESSAGES, CHAT_COMPLETIONS, create_chat, opencode_session_headers, resolve_model_endpoint
 from GalTransl.Reasoning import apply_reasoning_kwargs, build_reasoning_kwargs
 
 
@@ -19,9 +19,10 @@ class LLMBackend:
     context_window: int
     prompt_caching: bool
     reasoning_kwargs: dict[str, Any] = field(default_factory=dict)
+    api_format: str = CHAT_COMPLETIONS
 
 
-def resolve_llm_backend(profile: dict[str, Any]) -> LLMBackend:
+def resolve_llm_backend(profile: dict[str, Any], *, session_id: str = "") -> LLMBackend:
     section = profile.get("OpenAI-Compatible") or {}
     if not isinstance(section, dict):
         raise RuntimeError("backend profile missing OpenAI-Compatible section")
@@ -35,23 +36,27 @@ def resolve_llm_backend(profile: dict[str, Any]) -> LLMBackend:
     model = str(first.get("modelName", "")).strip()
     if not token or not model:
         raise RuntimeError("请先在「翻译后端配置」页填写 token 和 modelName")
-    base_url = _normalize_endpoint(str(first.get("endpoint", "")).strip())
+    api_format, base_url = resolve_model_endpoint(str(first.get("endpoint") or ""), first.get("apiFormat"))
     try:
         from openai import OpenAI
     except ImportError as exc:  # pragma: no cover
         raise RuntimeError("openai 包未安装，Agent 无法运行") from exc
     return LLMBackend(
-        client=OpenAI(api_key=token, base_url=base_url, max_retries=0, timeout=_llm_timeout()),
+        client=OpenAI(api_key=token, base_url=base_url, max_retries=0, timeout=_llm_timeout(),
+                      default_headers=opencode_session_headers(base_url, session_id)),
         model=model,
         context_window=_profile_context_window(profile),
-        prompt_caching=_resolve_prompt_caching(section.get("promptCaching"), model, base_url),
+        prompt_caching=_resolve_prompt_caching(section.get("promptCaching"), model, base_url)
+        if api_format == CHAT_COMPLETIONS else api_format == ANTHROPIC_MESSAGES and str(section.get("promptCaching", "")).lower() not in ("off", "false", "0", "no"),
         reasoning_kwargs=build_reasoning_kwargs(section, first),
+        api_format=api_format,
     )
 
 
 def summarize_messages(
     client: Any, model: str, messages: list[dict[str, Any]],
     reasoning_kwargs: dict[str, Any] | None = None,
+    api_format: str = CHAT_COMPLETIONS,
 ) -> str:
     prompt = COMPACT_SUMMARY_PROMPT.replace("{conversation}", _serialize_for_summary(messages))
     request = apply_reasoning_kwargs(
@@ -61,7 +66,7 @@ def summarize_messages(
         ),
         reasoning_kwargs or {},
     )
-    response = client.chat.completions.create(**request)
+    response = create_chat(client, api_format, **request)
     if not getattr(response, "choices", None):
         return ""
     choice = response.choices[0]
@@ -83,10 +88,11 @@ class SubagentBackendView:
         self._context_window = backend.context_window
         self._prompt_caching = backend.prompt_caching
         self._reasoning_kwargs = backend.reasoning_kwargs
+        self._api_format = backend.api_format
         self.stop_event = stop_event
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._parent, name)
 
     def _summarize_messages(self, messages: list[dict[str, Any]]) -> str:
-        return summarize_messages(self._openai_client, self._model, messages, self._reasoning_kwargs)
+        return summarize_messages(self._openai_client, self._model, messages, self._reasoning_kwargs, self._api_format)

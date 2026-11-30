@@ -1,5 +1,8 @@
 {
   "backendProfilesPage": {
+    "provider": "供应商",
+    "customProvider": "自定义接口",
+    "configureModel": "配置模型",
     "recommendedProviders": "中转站推荐",
     "renameFailed": "重命名失败",
     "copyFailed": "复制配置失败",

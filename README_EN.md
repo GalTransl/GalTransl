@@ -157,7 +157,7 @@ The extracted json file can be opened with EmEditor and usually looks like this:
 ```yaml
 # Translation backend settings
 backendSpecific:
-  OpenAI-Compatible: # (ForGal/ForNovel/GenDic) generic OpenAI API compatible interface
+  OpenAI-Compatible: # Hosted model connections
     tokens:
       - token: sk-example-key1
         endpoint: https://api.deepseek.com # Request URL, with or without v1
@@ -166,9 +166,21 @@ backendSpecific:
         endpoint: https://openrouter.ai/api/v1/chat/completions # v1 is not appended automatically when the URL ends with /chat/completions
         modelName: deepseek/deepseek-chat-v3-0324:free
         stream: true # Streaming requests can be enabled per token
+      - token: sk-example-key3
+        endpoint: https://api.openai.com/v1
+        apiFormat: openai-responses
+        modelName: gpt-5.4-mini
 ```
 
-Set the reasoning effort in "Backend configuration", or write `reasoningEffort: none/minimal/low/medium/high/xhigh/max` in the `OpenAI-Compatible` section or an individual token; it maps to the request parameter `reasoning_effort`. When the global value is unset the parameter is not sent, and an unset token value follows the global setting. The level is never chosen automatically from the model name or URL; check your provider's documentation for supported levels.
+In the desktop app, open **Backend configuration → New configuration**, select a provider preset, and enter your API key. You can pick a preset model, fetch the available models, or enter a model ID. When editing a profile, **Import provider preset** updates the last token. To configure another connection, click **Add token** before selecting its provider. Each connection can use its own API format.
+
+In YAML, `apiFormat` accepts `openai-chat-completions`, `openai-responses` and `anthropic-messages`. Omitting it defaults to Chat Completions with the legacy `/v1` completion rule. With an explicit API format, enter either the provider's base URL or the full URL for that API operation. The Google Gemini preset uses Google's OpenAI-compatible API.
+
+Requests to model services use `GalTransl/<version>` as their User-Agent, including model discovery and availability checks.
+
+For an OpenCode Go subscription, choose the Chat Completions, Responses, or Messages preset for your model and enter your OpenCode API key. The presets use the corresponding API endpoints under `https://opencode.ai/inference/go`. GalTransl sends `x-opencode-session` automatically. Translation and extraction agents keep the same value throughout a conversation, and batch translation keeps it when retrying with the same connection.
+
+Set the reasoning effort in the desktop app or write `reasoningEffort: none/minimal/low/medium/high/xhigh/max` in the `OpenAI-Compatible` section or an individual token. An unset token value follows the global setting. Chat Completions uses `reasoning_effort`, Responses uses `reasoning.effort`, and Anthropic Messages uses `output_config.effort` on models that support Adaptive Thinking. Check the model documentation for supported levels.
 
 * Some paid API relay services, for example [SiliconFlow](https://cloud.siliconflow.cn/i/SvDatvsk) (modelName: "deepseek-ai/DeepSeek-V3.1-Terminus") and [oaipro](https://api.oaipro.com/register?aff=ceAU). These are only examples; you can search for more relays. This project does not guarantee their stability or availability.
 

@@ -12,6 +12,7 @@ from typing import Any, TYPE_CHECKING
 
 from GalTransl.Agent.llm_backend import SubagentBackendView, resolve_llm_backend, summarize_messages
 from GalTransl.Reasoning import apply_reasoning_kwargs
+from GalTransl.ModelAPI import CHAT_COMPLETIONS, MODEL_API_HISTORY, create_chat
 from GalTransl.Agent.session_store import SessionStore
 from GalTransl.Agent.cache_usage import _add_cache_usage, _provider_cache_usage
 from GalTransl.Agent.backend_http import _encode_project_id, _http_json
@@ -128,6 +129,7 @@ class AgentRunner:
         self._subagent_clients: list[Any] = []
         self._clients_lock = threading.Lock()
         self._openai_client: Any = None
+        self._api_format = CHAT_COMPLETIONS
         self._billion_context: BillionContextSession | None = None
         self._mnemon: MnemonSession | None = None
         self._context_plugin_lock = threading.Lock()
@@ -275,10 +277,11 @@ class AgentRunner:
     # ---- OpenAI 客户端 ----
     def _resolve_llm(self) -> None:
         """每回合创建主代理客户端，被停止关闭后不复用旧连接。"""
-        backend = resolve_llm_backend(self.state.backend_profile_data or {})
+        backend = resolve_llm_backend(self.state.backend_profile_data or {}, session_id=self.state.session_id)
         # 模型名或别名变化时仍沿用最后的实测基线，直到新请求返回 usage。
         # 提前清空会让停止/失败且没有 usage 的回合永久退回全量字符估算。
         self._openai_client = backend.client
+        self._api_format = backend.api_format
         self._model = backend.model
         self._context_window = backend.context_window
         self.state.context_window = backend.context_window
@@ -493,11 +496,12 @@ class AgentRunner:
                 # 截断保护：输出被 max_tokens 截断时，流式拼出来的工具参数可能是
                 # "能解析但残缺"的半截 JSON，执行它会做出错误操作。
                 # 这里直接丢弃本批工具调用，把失败写回历史让模型重试。
-                if tool_calls and finish_reason == "length":
+                if tool_calls and (finish_reason == "length" or self._api_format != CHAT_COMPLETIONS and finish_reason == "content_filter"):
                     _log(f"  ⚠ 响应被截断（finish_reason=length），丢弃 {len(tool_calls)} 个工具调用")
                     # 思考/正文照常进转录，被丢弃的那批工具调用不进（它们没执行）
                     self._emit_assistant_message(acc, drop_tools=True)
-                    self._persist_message({"role": "assistant", "content": content, **_reasoning_echo(acc)})
+                    assistant_fields = _reasoning_echo(acc) if self._api_format == CHAT_COMPLETIONS else {}
+                    self._persist_message({"role": "assistant", "content": content, **assistant_fields})
                     truncated_msg = (
                         "上一次响应因达到输出长度上限被截断，其中的工具调用可能不完整，已全部丢弃、未执行。"
                         "请缩小单次操作范围（比如减少一次读取的条目数、拆分批量修改）后重试。"
@@ -524,18 +528,21 @@ class AgentRunner:
                 # 来源）。放在 tool_call 事件之前，界面先按 parts 校正文本卡片，
                 # 再由后面的 tool_call/tool_result 事件按 id 更新工具行。
                 self._emit_assistant_message(acc)
+                assistant_fields = _reasoning_echo(acc) if self._api_format == CHAT_COMPLETIONS else {}
+                if acc and MODEL_API_HISTORY in acc:
+                    assistant_fields[MODEL_API_HISTORY] = acc[MODEL_API_HISTORY]
 
                 if not tool_calls:
                     # 收尾回复也要写进历史，下一轮对话才能看到 Agent 说过什么。
                     # 思考（thinking 模式）一并回传：带 tools 的请求里，未调工具的那条
                     # assistant 消息同样要带 reasoning_content，否则下一次请求 400。
-                    self._persist_message({"role": "assistant", "content": content, **_reasoning_echo(acc)})
+                    self._persist_message({"role": "assistant", "content": content, **assistant_fields})
                     _log(f"无工具调用，回合完成，共 {turns} 轮")
                     self._end_turn("done", {"summary": content, "total_steps": turns})
                     return
 
                 # 把 assistant 这条消息原样追加（含 tool_calls），再逐个执行
-                assistant_msg: dict[str, Any] = {"role": "assistant", **_reasoning_echo(acc)}
+                assistant_msg: dict[str, Any] = {"role": "assistant", **assistant_fields}
                 if content:
                     assistant_msg["content"] = content
                 assistant_msg["tool_calls"] = [
@@ -898,11 +905,9 @@ class AgentRunner:
             "tool_choice": "auto",
             "stream": True,
         }
-        if include_usage:
+        if include_usage and self._api_format == CHAT_COMPLETIONS:
             kwargs["stream_options"] = {"include_usage": True}
-        return self._openai_client.chat.completions.create(
-            **apply_reasoning_kwargs(kwargs, self._reasoning_kwargs)
-        )
+        return create_chat(self._openai_client, self._api_format, **apply_reasoning_kwargs(kwargs, self._reasoning_kwargs))
 
     def _messages_for_request(self, *, strip_internal: bool = True) -> list[dict[str, Any]]:
         """发请求前的消息列表：剥掉内部标记，并按需补齐 thinking 模式的思考字段。
@@ -918,8 +923,8 @@ class AgentRunner:
         给缺的那些补空串；老会话（本修复之前存的 assistant 消息还没带这个字段）靠这一步
         救回来。不是 thinking 会话就不补，不给不认它的 provider 塞陌生字段。
         """
-        field = self._reasoning_field
-        if not field:
+        field = self._reasoning_field if self._api_format == CHAT_COMPLETIONS else ""
+        if self._api_format == CHAT_COMPLETIONS and not field:
             for message in self.state.messages:
                 if message.get("role") != "assistant":
                     continue
@@ -1073,6 +1078,8 @@ class AgentRunner:
             if getattr(choice, "finish_reason", None):
                 finish_reason = str(choice.finish_reason)
             delta = choice.delta
+            if self._stream_acc is not None and (history := getattr(delta, MODEL_API_HISTORY, None)):
+                self._stream_acc[MODEL_API_HISTORY] = history
             # 思考内容：直接属性 / model_extra 里的 reasoning_content 或
             # reasoning（OpenRouter 等平台用后者），逐个都试一遍。命中的字段名要记下来：
             # thinking 模式下同样的字段要跟着 assistant 消息回传（见 _messages_for_request）。
@@ -1088,7 +1095,7 @@ class AgentRunner:
             if isinstance(reasoning_piece, str) and reasoning_piece:
                 if not reasoning_field:
                     reasoning_field = REASONING_FIELD_NAMES[0]
-                if not self._reasoning_field:
+                if self._api_format == CHAT_COMPLETIONS and not self._reasoning_field:
                     self._reasoning_field = reasoning_field
                 if self._stream_acc is not None:
                     self._stream_acc["reasoning_field"] = reasoning_field
@@ -1234,7 +1241,7 @@ class AgentRunner:
             prompt = EMERGENCY_PROMPT
             if candidate["tier"] > 1:
                 prompt = prompt[:prompt.index("\n\n")] + "\n\n" + (TIER2_DISTILL_RULES if candidate["tier"] == 2 else TIER3_CONDENSE_RULES)
-            response = self._openai_client.chat.completions.create(**apply_reasoning_kwargs({
+            response = create_chat(self._openai_client, self._api_format, **apply_reasoning_kwargs({
                 "model": self._model,
                 "messages": [{"role": "system", "content": prompt},
                              {"role": "user", "content": candidate["source"]}],
@@ -1688,7 +1695,7 @@ class AgentRunner:
 
     def _summarize_messages(self, messages: list[dict[str, Any]]) -> str:
         """调 LLM 把一段历史压成结构化摘要（独立请求，非流式）。"""
-        return summarize_messages(self._openai_client, self._model, messages, self._reasoning_kwargs)
+        return summarize_messages(self._openai_client, self._model, messages, self._reasoning_kwargs, self._api_format)
 
     # ---- 工具分发 ----
     def _dispatch_tool(self, name: str, args: dict[str, Any]) -> Any:

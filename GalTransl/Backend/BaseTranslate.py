@@ -27,6 +27,7 @@ from GalTransl.RequestRecorder import capture_exchange, clear_exchange, is_recor
 from openai import RateLimitError, AsyncOpenAI, APIConnectionError, APITimeoutError
 from openai import DefaultAioHttpClient
 from openai._types import NOT_GIVEN
+from GalTransl.ModelAPI import CHAT_COMPLETIONS, MODEL_API_HISTORY, create_chat_async
 import random
 import time
 from contextlib import suppress
@@ -622,6 +623,7 @@ class BaseTranslate:
                 base_url=token.domain,
                 max_retries=0,
                 http_client=http_client,
+                default_headers=token.model_headers,
             )
             self.client_list.append((client, token))
 
@@ -741,6 +743,7 @@ class BaseTranslate:
                 base_url=token.domain,
                 max_retries=0,
                 http_client=http_client,
+                default_headers=token.model_headers,
             )
             self.client_list = [
                 (replacement if client is failed_client else client, pair_token)
@@ -1415,6 +1418,7 @@ class BaseTranslate:
                         failed_token=last_failed_token,
                     )
                     last_failed_token = None
+                api_format = getattr(token, "api_format", CHAT_COMPLETIONS)
                 actual_temperature = (
                     NOT_GIVEN if "gemini" in token.model_name else temperature
                 )
@@ -1450,13 +1454,13 @@ class BaseTranslate:
                 )
                 # 流式响应默认不带 usage，要显式要：工作台的 token 用量靠它。
                 # 接口不认这个参数时本引擎之后都不再带（见下方 except）。
-                asked_stream_usage = bool(is_stream) and not getattr(
+                asked_stream_usage = api_format == CHAT_COMPLETIONS and bool(is_stream) and not getattr(
                     self, "_stream_usage_unsupported", False
                 )
                 if asked_stream_usage:
                     request_kwargs["stream_options"] = {"include_usage": True}
                 api_task = asyncio.ensure_future(
-                    client.chat.completions.create(**request_kwargs)
+                    create_chat_async(client, api_format, **request_kwargs)
                 )
 
                 # Poll stop_event while waiting for the API response.
@@ -1484,6 +1488,7 @@ class BaseTranslate:
                 lastline = ""
                 reasoning_parts: List[str] = []
                 reasoning_field = ""
+                model_api_history = None
                 tool_calls = {}
                 finish_reason = None
                 if is_stream:
@@ -1505,6 +1510,7 @@ class BaseTranslate:
                             if not chunk.choices:
                                 continue
                             finish_reason = getattr(chunk.choices[0], "finish_reason", None) or finish_reason
+                            model_api_history = getattr(chunk.choices[0].delta, MODEL_API_HISTORY, None) or model_api_history
                             if tool_response_holder is not None:
                                 for call in getattr(chunk.choices[0].delta, "tool_calls", None) or []:
                                     slot = tool_calls.setdefault(call.index, {"id": ""})
@@ -1585,6 +1591,8 @@ class BaseTranslate:
                         if not stream_completed or stream_abort_requested:
                             await BaseTranslate._close_stream_quietly(response)
                 else:
+                    if response.choices:
+                        model_api_history = getattr(response.choices[0].message, MODEL_API_HISTORY, None)
                     if tool_response_holder is not None and response.choices:
                         finish_reason = response.choices[0].finish_reason
                         tool_calls = {
@@ -1620,8 +1628,10 @@ class BaseTranslate:
                 getattr(self, "_client_failure_counts", {}).pop(id(client), None)
                 BaseTranslate._record_token_usage(self, usage)
                 if reasoning_holder is not None:
-                    reasoning_holder["field"] = reasoning_field or REASONING_FIELD_NAMES[0]
+                    reasoning_holder["field"] = (reasoning_field or REASONING_FIELD_NAMES[0]) if api_format == CHAT_COMPLETIONS else ""
                     reasoning_holder["text"] = "".join(reasoning_parts)
+                    if model_api_history:
+                        reasoning_holder[MODEL_API_HISTORY] = model_api_history
                 if recording:
                     capture_exchange(
                         request_kwargs, result, "".join(reasoning_parts),

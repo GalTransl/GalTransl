@@ -1,5 +1,8 @@
 {
   "backendProfilesPage": {
+    "provider": "Provider",
+    "customProvider": "Custom API",
+    "configureModel": "Configure model",
     "recommendedProviders": "Recommended API providers",
     "renameFailed": "Failed to rename configuration",
     "copyFailed": "Failed to copy configuration",

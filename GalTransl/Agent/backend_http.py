@@ -3,24 +3,12 @@
 from __future__ import annotations
 
 import json
-import re
 import time
 import urllib.request
 from typing import Any
 
 from GalTransl.Agent.core import _log
 from GalTransl.Agent.models import AgentToolError
-
-
-def _normalize_endpoint(endpoint: str) -> str:
-    """复用 COpenAI 的 endpoint 规范化逻辑：补 /v1、去掉 /chat/completions 尾巴。"""
-    domain = endpoint.strip()
-    if domain.endswith("/chat/completions"):
-        domain = domain.replace("/chat/completions", "")
-        base_path = ""
-    else:
-        base_path = "/v1" if not re.search(r"/v\d+", domain) else ""
-    return domain.strip("/") + base_path
 
 
 def _encode_project_id(project_dir: str) -> str:

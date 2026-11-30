@@ -4,6 +4,7 @@ from contextvars import ContextVar
 
 from GalTransl import LOGGER
 from GalTransl.Backend.BaseTranslate import BaseTranslate, REASONING_FIELD_NAMES
+from GalTransl.ModelAPI import MODEL_API_HISTORY
 
 # 改善拒答的两种方式：prefill 预置 assistant 回复开头；image 把前文和输入渲染成图片发送
 ENHANCE_JAILBREAK_MODES = ("prefill", "image")
@@ -27,11 +28,13 @@ class _TranslationSession:
 
     def add_turn(self, prompt, reply, reasoning, last_tran):
         text = str(reasoning.get("text") or "")
-        field = str(reasoning.get("field") or REASONING_FIELD_NAMES[0])
-        if text:
+        field = str(reasoning.get("field", REASONING_FIELD_NAMES[0]))
+        if text and field:
             self.reasoning_field = field
         assistant = {"role": "assistant", "content": reply}
-        if self.reasoning_field:
+        if history := reasoning.get(MODEL_API_HISTORY):
+            assistant[MODEL_API_HISTORY] = history
+        elif self.reasoning_field and field:
             assistant[self.reasoning_field] = text
         self.messages.extend([{"role": "user", "content": prompt}, assistant])
         self.turns += 1

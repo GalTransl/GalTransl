@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Sequence, TYPE_CHECKING
 
 from GalTransl import DEFAULT_GUIDELINE_NAME
+from GalTransl.ModelAPI import CHAT_COMPLETIONS, MODEL_API_HISTORY, create_chat
 from GalTransl.Agent.cache_edits import cache_edit_source
 from GalTransl.Agent.context import (
     _apply_prompt_cache,
@@ -857,7 +858,8 @@ def _subagent_handlers(
 def _subagent_chat(
     client: Any, model: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None,
     reasoning_kwargs: dict[str, Any] | None = None,
-) -> tuple[str, list[Any], str, str, int]:
+    api_format: str = CHAT_COMPLETIONS,
+) -> tuple[str, list[Any], str, str | dict, int]:
     """子代理的一次请求（**非流式**）：返回（正文, 工具调用, 思考字段名, 思考内容, 输入 token）。
 
     非流式是刻意的简化：子代理的中间输出不需要逐字上屏，一轮一次拿全更简单。代价是"停止"
@@ -877,7 +879,7 @@ def _subagent_chat(
         kwargs["tools"] = tools
     from GalTransl.Reasoning import apply_reasoning_kwargs
 
-    resp = client.chat.completions.create(**apply_reasoning_kwargs(kwargs, reasoning_kwargs or {}))
+    resp = create_chat(client, api_format, **apply_reasoning_kwargs(kwargs, reasoning_kwargs or {}))
     usage = getattr(resp, "usage", None)
     raw_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else getattr(usage, "prompt_tokens", None)
     prompt_tokens = raw_tokens if type(raw_tokens) is int and raw_tokens > 0 else 0
@@ -887,6 +889,10 @@ def _subagent_chat(
         return "", [], REASONING_FIELD_NAMES[0], "", prompt_tokens
     content = str(getattr(message, "content", "") or "")
     tool_calls = list(getattr(message, "tool_calls", None) or [])
+    if api_format != CHAT_COMPLETIONS:
+        if getattr(choices[0], "finish_reason", None) in ("length", "content_filter") and tool_calls:
+            raise ValueError("The model stopped before completing its tool calls")
+        return content, tool_calls, MODEL_API_HISTORY, getattr(message, MODEL_API_HISTORY, None) or {}, prompt_tokens
     field, reasoning = "", ""
     for name in REASONING_FIELD_NAMES:
         value = getattr(message, name, None)
@@ -1117,7 +1123,7 @@ class SubAgentRunner:
 
     def _chat_with_retry(
         self, client: Any, model: str, tools: list[dict[str, Any]] | None
-    ) -> tuple[str, list[Any], str, str]:
+    ) -> tuple[str, list[Any], str, str | dict]:
         """一次请求 + 与主 Agent 同规则的重试（分类 / 退避 / 可被停止打断）。
 
         子代理的一次请求就是它整份报告的全部依赖，一次网络抖动就作废太亏，而且这里的
@@ -1138,9 +1144,11 @@ class SubAgentRunner:
                 messages = [_strip_internal_fields(message) for message in messages]
                 anchored_count = len(messages)
                 reasoning_kwargs = getattr(self.parent, "_reasoning_kwargs", {})
+                api_format = getattr(self.parent, "_api_format", CHAT_COMPLETIONS)
                 content, calls, field, reasoning, prompt_tokens = _subagent_chat(
                     client, model, messages, request_tools,
                     **({"reasoning_kwargs": reasoning_kwargs} if reasoning_kwargs else {}),
+                    **({"api_format": api_format} if api_format != CHAT_COMPLETIONS else {}),
                 )
                 # 任意模型响应都算首响（包括只有工具调用、没有正文的响应），不等任务完成。
                 if self.first_response_event is not None:

@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CustomSelect } from './CustomSelect';
 import { Icon } from './Icon';
 import { Switch } from './Switch';
-import { fetchOpenAIModels } from '../lib/api';
+import { fetchModelList } from '../lib/api';
+import { createModelBackend, createModelConnection, MODEL_API_FORMATS, MODEL_PROVIDERS } from '../lib/modelProviders';
 import { message, resolveMessage, type LocalizedText } from '../i18n/core';
 import { normalizeError } from '../lib/errors';
 import { AnimatedCollapse } from './UiMotion';
@@ -13,6 +14,7 @@ type TokenEntry = {
   token: string;
   endpoint: string;
   modelName: string;
+  apiFormat?: string;
   stream?: boolean;
   /** 思考等级的令牌级覆盖；留空跟随 OpenAI-Compatible 全局设置 */
   reasoningEffort?: string;
@@ -65,6 +67,9 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
   const sakuraConfig = (config?.['SakuraLLM'] || {}) as Record<string, unknown>;
 
   const tokens = (Array.isArray(oaiConfig.tokens) ? oaiConfig.tokens : []) as TokenEntry[];
+  const lastToken = tokens[tokens.length - 1];
+  const selectedProvider = MODEL_PROVIDERS.find((provider) =>
+    provider.endpoint === lastToken?.endpoint && provider.apiFormat === lastToken.apiFormat);
 
   const tokenKeys = useStableListKeys(tokens);
 
@@ -92,13 +97,7 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
         onChange({
           ...config,
           'OpenAI-Compatible': {
-            // 勾选后端类型时自动预置一条令牌，相当于替用户点了一次「添加令牌」
-            tokens: [{ token: '', endpoint: '', modelName: '', contextWindow: DEFAULT_CONTEXT_WINDOW }],
-            tokenStrategy: 'random',
-            checkAvailable: true,
-            globalRequestRPM: 0,
-            apiTimeout: 300,
-            apiErrorWait: 'auto',
+            ...createModelBackend(),
           },
         });
         // 预置的这条是全新的一张，展开它——否则刚勾上后端类型就只看到一张收起的卡片
@@ -160,22 +159,37 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
   }, [sakuraEndpoints, updateSakura, readOnly]);
 
   // Per-token model-list fetch state
-  type ModelsState = { loading: boolean; error: LocalizedText | null; models: string[] };
-  const [modelsState, setModelsState] = useState<Record<number, ModelsState>>({});
+  type ModelsState = { source: TokenEntry; loading: boolean; error: LocalizedText | null; models: string[] };
+  const [modelsState, setModelsState] = useState<Record<string, ModelsState>>({});
   // Which token's model dropdown is currently open (null = none)
-  const [openDropdownIdx, setOpenDropdownIdx] = useState<number | null>(null);
+  const [openDropdownKey, setOpenDropdownKey] = useState<string | null>(null);
   const dropdownContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Tokens list operations
-  const addToken = useCallback(() => {
+  const addToken = () => {
+    updateOai('tokens', [...tokens, createModelConnection()]);
+    setExpandedTokens(new Set([tokens.length]));
+    setOpenDropdownKey(null);
+  };
+
+  const applyProvider = (providerId: string) => {
     if (readOnly) return;
-    // 新令牌带上默认上下文窗口（200000），免得留空让人以为没生效
-    const next = [...tokens, { token: '', endpoint: '', modelName: '', contextWindow: DEFAULT_CONTEXT_WINDOW }];
-    updateOai('tokens', next);
-    // 只展开刚加的这张：连点几次「添加令牌」时，列表不会因为前面几张全张着而越拉越长
-    setExpandedTokens(new Set([next.length - 1]));
-    setOpenDropdownIdx(null);
-  }, [tokens, updateOai, readOnly]);
+    const provider = MODEL_PROVIDERS.find((item) => item.id === providerId);
+    if (!provider) return;
+    setExpandedTokens(new Set([Math.max(0, tokens.length - 1)]));
+    setOpenDropdownKey(null);
+    if (!hasOai) {
+      delete removedSectionsRef.current['OpenAI-Compatible'];
+      onChange({ ...config, 'OpenAI-Compatible': createModelBackend(provider) });
+      return;
+    }
+    const entry = createModelConnection(provider);
+    updateOai('tokens', lastToken ? [...tokens.slice(0, -1), {
+      ...lastToken,
+      ...entry,
+      token: lastToken.endpoint === entry.endpoint ? lastToken.token : entry.token,
+    }] : [entry]);
+  };
 
   const removeToken = useCallback((index: number) => {
     if (readOnly) return;
@@ -193,7 +207,7 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
       return adjusted;
     });
     // 模型下拉是按下标打开的，删一条之后下标已经对不上了，直接关掉
-    setOpenDropdownIdx(null);
+    setOpenDropdownKey(null);
   }, [tokens, updateOai, readOnly]);
 
   const toggleTokenExpanded = useCallback((index: number) => {
@@ -204,8 +218,8 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
       return next;
     });
     // 收起时输入框会被卸载，留着打开状态的话再展开会莫名其妙弹回一个模型下拉
-    setOpenDropdownIdx((cur) => (cur === index ? null : cur));
-  }, []);
+    setOpenDropdownKey((cur) => (cur === tokenKeys[index] ? null : cur));
+  }, [tokenKeys]);
 
   const updateToken = useCallback((index: number, field: keyof TokenEntry, value: string | number | boolean | undefined) => {
     if (readOnly) return;
@@ -215,44 +229,40 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
 
   // Close dropdown on outside click
   useEffect(() => {
-    if (openDropdownIdx == null) return;
+    if (openDropdownKey == null) return;
     const handler = (e: MouseEvent) => {
       if (dropdownContainerRef.current && !dropdownContainerRef.current.contains(e.target as Node)) {
-        setOpenDropdownIdx(null);
+        setOpenDropdownKey(null);
       }
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
-  }, [openDropdownIdx]);
+  }, [openDropdownKey]);
 
   const handleFetchModels = useCallback(async (index: number) => {
     const entry = tokens[index];
-    if (!entry) return;
+    const rowKey = tokenKeys[index];
     setModelsState((prev) => ({
       ...prev,
-      [index]: { loading: true, error: null, models: prev[index]?.models ?? [] },
+      [rowKey]: { source: entry, loading: true, error: null, models: [] },
     }));
     try {
-      const res = await fetchOpenAIModels({
+      const res = await fetchModelList({
         endpoint: entry.endpoint || '',
         token: entry.token || '',
+        apiFormat: entry.apiFormat,
         proxy: proxy && (proxy.http || proxy.https) ? proxy : null,
       });
-      setModelsState((prev) => ({
-        ...prev,
-        [index]: { loading: false, error: null, models: res.models || [] },
-      }));
-      if ((res.models?.length ?? 0) > 0) {
-        setOpenDropdownIdx(index);
-      }
+      setModelsState((prev) => prev[rowKey]?.source !== entry ? prev : {
+        ...prev, [rowKey]: { source: entry, loading: false, error: null, models: res.models },
+      });
     } catch (err) {
       const msg = normalizeError(err, message("common:backendConfigEditor.msg_message_failed"));
-      setModelsState((prev) => ({
-        ...prev,
-        [index]: { loading: false, error: msg, models: prev[index]?.models ?? [] },
-      }));
+      setModelsState((prev) => prev[rowKey]?.source !== entry ? prev : {
+        ...prev, [rowKey]: { source: entry, loading: false, error: msg, models: [] },
+      });
     }
-  }, [tokens, proxy]);
+  }, [tokens, tokenKeys, proxy]);
 
   return (
     <>
@@ -281,6 +291,18 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
         </div>
       </label>
 
+      {!readOnly && (
+        <label className="field field--inline">
+          <span>{translate("common:backendConfigEditor.importProvider")}</span>
+          <CustomSelect value={selectedProvider?.id ?? ''} onChange={(event) => applyProvider(event.target.value)}
+            aria-label={translate("common:backendConfigEditor.importProvider")}>
+            <option value="" disabled>{translate("common:backendConfigEditor.selectProvider")}</option>
+            {MODEL_PROVIDERS.map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
+          </CustomSelect>
+          {lastToken && <span className="field__hint">{translate("common:backendConfigEditor.providerPresetTarget")}</span>}
+        </label>
+      )}
+
       {/* OpenAI-Compatible section */}
       {hasOai && (
         <>
@@ -300,12 +322,18 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
             )}
 
             {tokens.map((t, idx) => {
-              const ms = modelsState[idx];
+              const rowKey = tokenKeys[idx];
+              const lastFetch = modelsState[rowKey];
+              const ms = lastFetch && lastFetch.source.endpoint === t.endpoint && lastFetch.source.apiFormat === t.apiFormat && lastFetch.source.token === t.token ? lastFetch : undefined;
+              const apiFormat = t.apiFormat ?? MODEL_API_FORMATS[0].value;
+              const presetModels = MODEL_PROVIDERS.find((provider) => provider.endpoint === t.endpoint && provider.apiFormat === apiFormat)?.models ?? [];
+              const models = [...new Set([...presetModels, ...(ms?.models ?? [])])];
               const open = expandedTokens.has(idx);
               // 收起时头部这行就是这张卡片的全部可见信息：模型名 · 地址 · key 尾号，
               // 足够认出是哪一条；网址去掉协议前缀，不然一行放不下多长的地址。
               const summary = [
                 (t.modelName ?? '').trim(),
+                t.apiFormat ? MODEL_API_FORMATS.find((format) => format.value === t.apiFormat)?.label : '',
                 (t.endpoint ?? '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, ''),
                 (t.token ?? '').trim() ? `…${(t.token ?? '').trim().slice(-4)}` : '',
               ].filter(Boolean).join(' · ');
@@ -341,6 +369,14 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
                 <AnimatedCollapse open={open} className="token-entry__collapse">
                 <div className="token-entry__body">
                 <label className="field field--inline">
+                  <span>{translate("common:backendConfigEditor.apiFormat")}</span>
+                  <CustomSelect value={apiFormat} disabled={readOnly}
+                    aria-label={translate("common:backendConfigEditor.apiFormat")}
+                    onChange={(event) => updateToken(idx, 'apiFormat', event.target.value)}>
+                    {MODEL_API_FORMATS.map((format) => <option key={format.value} value={format.value}>{format.label}</option>)}
+                  </CustomSelect>
+                </label>
+                <label className="field field--inline">
                   <span>{translate("common:backendConfigEditor.fieldFieldInline_message_aPIKey")}</span>
                   <input
                     type="text"
@@ -364,8 +400,8 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
                   <span>{translate("common:backendConfigEditor.fieldFieldInline_message_modelName")}</span>
                   <div className="model-name-row">
                     <div
-                      className={`model-name-combo${openDropdownIdx === idx ? ' model-name-combo--open' : ''}`}
-                      ref={openDropdownIdx === idx ? dropdownContainerRef : undefined}
+                      className={`model-name-combo${openDropdownKey === rowKey ? ' model-name-combo--open' : ''}`}
+                      ref={openDropdownKey === rowKey ? dropdownContainerRef : undefined}
                     >
                       <input
                         type="text"
@@ -375,40 +411,37 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
                         placeholder={translate("common:backendConfigEditor.modelNameRow_placeholder_gpt4oMini")}
                         className="model-name-combo__input"
                         onFocus={() => {
-                          if (ms && ms.models.length > 0) setOpenDropdownIdx(idx);
+                          if (models.length > 0) setOpenDropdownKey(rowKey);
                         }}
                       />
-                      {ms && ms.models.length > 0 && (
+                      {!readOnly && models.length > 0 && (
                         <button
                           type="button"
                           className="model-name-combo__arrow"
-                          onClick={() => setOpenDropdownIdx((cur) => (cur === idx ? null : idx))}
+                          onClick={() => setOpenDropdownKey((cur) => (cur === rowKey ? null : rowKey))}
                           aria-label={translate("common:backendConfigEditor.modelNameComboArrow_ariaLabel_model")}
-                          aria-expanded={openDropdownIdx === idx}
-                          tabIndex={-1}
+                          aria-expanded={openDropdownKey === rowKey}
                         >
                           <svg width="12" height="8" viewBox="0 0 12 8" fill="none" aria-hidden="true">
                             <path d="M1.5 1.5L6 6l4.5-4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                           </svg>
                         </button>
                       )}
-                      {openDropdownIdx === idx && ms && ms.models.length > 0 && (
+                      {!readOnly && openDropdownKey === rowKey && models.length > 0 && (
                         <div className="custom-select__panel model-name-combo__panel" role="listbox">
-                          {ms.models.map((m) => (
-                            <div
+                          {models.map((m) => (
+                            <button type="button"
                               key={m}
                               role="option"
                               aria-selected={t.modelName === m}
                               className={`custom-select__option${t.modelName === m ? ' custom-select__option--selected' : ''}`}
-                              onMouseDown={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
+                              onClick={() => {
                                 updateToken(idx, 'modelName', m);
-                                setOpenDropdownIdx(null);
+                                setOpenDropdownKey(null);
                               }}
                             >
                               {m}
-                            </div>
+                            </button>
                           ))}
                         </div>
                       )}
@@ -417,11 +450,14 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
                       <button
                         type="button"
                         className="model-name-row__fetch-btn"
-                        onClick={() => handleFetchModels(idx)}
-                        disabled={modelsState[idx]?.loading}
+                        onClick={() => {
+                          setOpenDropdownKey(rowKey);
+                          void handleFetchModels(idx);
+                        }}
+                        disabled={ms?.loading}
                         title={translate("common:backendConfigEditor.modelNameRowFetchBtn_title_currentAPIKeyBaseURLModel")}
                       >
-                        {modelsState[idx]?.loading ? translate("common:backendConfigEditor.modelNameRowFetchBtn_message_text") : translate("common:backendConfigEditor.modelNameRowFetchBtn_message_model")}
+                        {ms?.loading ? translate("common:backendConfigEditor.modelNameRowFetchBtn_message_text") : translate("common:backendConfigEditor.modelNameRowFetchBtn_message_model")}
                       </button>
                     )}
                   </div>
@@ -430,6 +466,9 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
                   )}
                   {ms && !ms.error && ms.models.length > 0 && (
                     <span className="field__hint">{translate("common:backendConfigEditor.fieldFieldInline_message_doneCountModelSelect", { count: ms.models.length })}</span>
+                  )}
+                  {ms && !ms.loading && !ms.error && ms.models.length === 0 && (
+                    <span className="field__hint">{translate("common:backendConfigEditor.emptyModelList")}</span>
                   )}
                 </label>
                 <label className="field field--inline">

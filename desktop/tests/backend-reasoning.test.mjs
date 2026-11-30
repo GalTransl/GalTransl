@@ -4,23 +4,27 @@ import { createElement as h } from 'react';
 import { act, create } from 'react-test-renderer';
 import { createTypeScriptLoader } from './helpers/load-typescript.mjs';
 
-function fixture(readOnly = false) {
+function fixture(readOnly = false, initialConfig = { tokens: [{ token: 'sk-test', modelName: 'custom-alias', endpoint: '' }] }) {
   const load = createTypeScriptLoader();
   const { BackendConfigEditor } = load(new URL('../src/components/BackendConfigEditor.tsx', import.meta.url));
   const { CustomSelect } = load(new URL('../src/components/CustomSelect.tsx', import.meta.url));
-  let config = { 'OpenAI-Compatible': { tokens: [{ token: 'sk-test', modelName: 'custom-alias', endpoint: '' }] } };
+  let config = { 'OpenAI-Compatible': initialConfig };
   let renderer;
   function render() {
     renderer.update(h(BackendConfigEditor, { config, onChange, readOnly }));
   }
   function onChange(next) { config = next; render(); }
   act(() => { renderer = create(h(BackendConfigEditor, { config, onChange, readOnly })); });
-  const select = (label) => renderer.root.findAllByType(CustomSelect).find((node) =>
-    node.parent.props.children[0].props.children === label);
+  const select = (label, currentValue) => renderer.root.findAllByType(CustomSelect).find((node) =>
+    node.parent.props.children[0].props.children === label && (currentValue === undefined || node.props.value === currentValue));
   return {
     value: () => JSON.parse(JSON.stringify(config['OpenAI-Compatible'])),
     select,
-    change(label, value) { act(() => select(label).props.onChange({ target: { value } })); },
+    change(label, value, currentValue) { act(() => select(label, currentValue).props.onChange({ target: { value } })); },
+    addToken() {
+      const button = renderer.root.findByProps({ className: 'token-list__add-btn' });
+      act(() => button.props.onClick());
+    },
     dispose() { act(() => renderer.unmount()); },
   };
 }
@@ -57,5 +61,72 @@ test('read-only profiles disable all reasoning controls and ignore edits', () =>
       f.change(label, 'high');
     }
     assert.deepEqual(f.value(), { tokens: [{ token: 'sk-test', modelName: 'custom-alias', endpoint: '' }] });
+  } finally { f.dispose(); }
+});
+
+test('switching providers replaces the last connection and clears the old key', () => {
+  const previous = { token: 'legacy-key', modelName: 'legacy-model' };
+  const f = fixture(false, { tokens: [previous] });
+  try {
+    assert.equal(f.select('接口协议').props.value, 'openai-chat-completions');
+    f.change('导入供应商预设', 'openai');
+    assert.deepEqual(f.value().tokens, [{
+      token: '', modelName: 'gpt-5.4-mini', endpoint: 'https://api.openai.com/v1', apiFormat: 'openai-responses',
+    }]);
+    assert.equal(f.select('导入供应商预设').props.value, 'openai');
+    f.change('导入供应商预设', 'anthropic');
+    assert.equal(f.value().tokens.length, 1);
+    assert.equal(f.value().tokens[0].apiFormat, 'anthropic-messages');
+  } finally { f.dispose(); }
+});
+
+test('only clicking Add token creates a second connection for provider selection', () => {
+  const previous = { token: 'legacy-key', modelName: 'legacy-model' };
+  const f = fixture(false, { tokens: [previous] });
+  try {
+    f.addToken();
+    assert.equal(f.value().tokens.length, 2);
+    f.change('导入供应商预设', 'openai');
+    f.change('导入供应商预设', 'anthropic');
+    assert.deepEqual(f.value().tokens, [previous, {
+      token: '', endpoint: 'https://api.anthropic.com/v1', modelName: 'claude-sonnet-4-6', apiFormat: 'anthropic-messages',
+    }]);
+  } finally { f.dispose(); }
+});
+
+test('provider import fills an empty connection without adding an unused token', () => {
+  const f = fixture(false, { tokens: [{ token: '', endpoint: '', modelName: '', contextWindow: 48000 }] });
+  try {
+    f.change('导入供应商预设', 'anthropic');
+    assert.deepEqual(f.value().tokens, [{
+      token: '', endpoint: 'https://api.anthropic.com/v1', modelName: 'claude-sonnet-4-6',
+      apiFormat: 'anthropic-messages', contextWindow: 48000,
+    }]);
+  } finally { f.dispose(); }
+});
+
+test('a preset can populate the first token in an empty list', () => {
+  const f = fixture(false, { tokens: [] });
+  try {
+    f.change('导入供应商预设', 'openai');
+    assert.equal(f.value().tokens.length, 1);
+    assert.equal(f.value().tokens[0].apiFormat, 'openai-responses');
+  } finally { f.dispose(); }
+});
+
+test('OpenCode Go presets select the API format and model without adding tokens', () => {
+  const f = fixture();
+  try {
+    for (const [provider, apiFormat, modelName, path] of [
+      ['opencode-go-chat', 'openai-chat-completions', 'deepseek-v4.1-flash', 'openai'],
+      ['opencode-go-responses', 'openai-responses', 'gpt-5.6-luna', 'openai'],
+      ['opencode-go-messages', 'anthropic-messages', 'minimax-m3', 'anthropic'],
+    ]) {
+      f.change('导入供应商预设', provider);
+      assert.equal(f.select('导入供应商预设').props.value, provider);
+      assert.deepEqual(f.value().tokens, [{
+        token: '', endpoint: `https://opencode.ai/inference/go/${path}/v1`, apiFormat, modelName,
+      }]);
+    }
   } finally { f.dispose(); }
 });
