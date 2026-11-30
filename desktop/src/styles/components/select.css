@@ -39,7 +39,7 @@ select:disabled {
 
 select option {
   padding: 8px 12px;
-  background: var(--color-surface-strong);
+  background: var(--color-floating-surface);
   color: var(--color-text);
 }
 
@@ -146,8 +146,7 @@ select option {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--space-1);
-  background: rgba(255, 255, 255, 0.98);
-  backdrop-filter: blur(16px);
+  background: var(--color-floating-surface);
   border: 1px solid rgba(var(--line-rgb), 0.9);
   border-radius: var(--radius-control);
   box-shadow:
@@ -344,7 +343,6 @@ select option {
 }
 
 :root[data-theme='dark'] .custom-select__panel {
-  background: rgba(var(--tint-141d29), 0.98);
   border-color: rgba(var(--line-dark-rgb), 0.92);
   box-shadow:
     0 16px 30px rgba(4, 8, 14, 0.5),

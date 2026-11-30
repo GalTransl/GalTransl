@@ -591,7 +591,7 @@
   z-index: 100;
   min-width: 160px;
   padding: var(--space-1) 0;
-  background: var(--color-surface-strong);
+  background: var(--color-floating-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);

@@ -15,9 +15,8 @@
     linear-gradient(180deg, rgba(255, 255, 255, calc(var(--custom-bg-surface-opacity-resolved) + 0.22)), rgba(var(--tint-f8fbff), calc(var(--custom-bg-surface-opacity-resolved) + 0.1))),
     rgba(255, 255, 255, var(--custom-bg-surface-opacity-resolved));
 
-  /* 表面色 token 在这里换成半透明：输入框、下拉框、卡片、标签页等上百处都用
-     var(--color-surface-strong) 之类做底色，逐个列选择器总会漏（新页面一加就又是一块纯白）。
-     弹层（对话框、下拉菜单、右键菜单）都 portal 到 body 下，不在 .app-layout 里，不受影响。 */
+  /* 页内控件和容器用半透明表面色。需要遮住页面内容的菜单和对话框
+     使用 --color-floating-surface，底色不受自定义背景透明度影响。 */
   --color-surface-strong: rgba(255, 255, 255, calc(var(--custom-bg-surface-opacity-resolved) + 0.18));
   --color-surface: rgba(255, 255, 255, calc(var(--custom-bg-surface-opacity-resolved) + 0.1));
   --color-primary-soft: rgba(var(--accent-rgb), 0.13);
@@ -45,9 +44,7 @@
 .app-layout--custom-background .home-hero__stats,
 .app-layout--custom-background .project-cache-page .cache-layout,
 .app-layout--custom-background .project-dictionary-page .dict-layout,
-.app-layout--custom-background .sidebar__project-confirm-bubble,
-.app-layout--custom-background .sidebar__context-menu,
-.app-layout--custom-background .project-cache-page .cache-context-menu {
+.app-layout--custom-background .sidebar__project-confirm-bubble {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, calc(var(--custom-bg-surface-opacity-resolved) + 0.22)), rgba(var(--tint-f8fbff), calc(var(--custom-bg-surface-opacity-resolved) + 0.1))),
     rgba(255, 255, 255, var(--custom-bg-surface-opacity-resolved));
@@ -87,9 +84,6 @@
 .app-layout--custom-background .project-cache-page .cache-card__readonly-textarea,
  .app-layout--custom-background .project-cache-page .cache-search,
  .app-layout--custom-background .project-cache-page .cache-card-list-loading,
- .app-layout--custom-background .project-cache-page .retransl-popover,
- .app-layout--custom-background .project-cache-page .retransl-popover__arrow,
- .app-layout--custom-background .project-cache-page .retransl-popover__input,
  .app-layout--custom-background .project-dictionary-page .dict-layout__sidebar,
  .app-layout--custom-background .project-dictionary-page .dict-create-file input,
  .app-layout--custom-background .project-dictionary-page .dict-search,
@@ -99,8 +93,7 @@
  .app-layout--custom-background .project-dictionary-page .dict-card__input,
  .app-layout--custom-background .project-dictionary-page .dict-card__note-input,
  .app-layout--custom-background .name-page .name-page__search,
- .app-layout--custom-background .name-page .name-page__gpt-toggle,
- .app-layout--custom-background .name-page .name-page__ai-popover {
+ .app-layout--custom-background .name-page .name-page__gpt-toggle {
   background: var(--custom-bg-fill-soft) !important;
   backdrop-filter: blur(var(--custom-bg-surface-blur-soft));
   -webkit-backdrop-filter: blur(var(--custom-bg-surface-blur-soft));
@@ -150,7 +143,6 @@
 .app-layout--custom-background .home-open__input,
 .app-layout--custom-background .home-history__count,
 .app-layout--custom-background .project-translate-page .ptv2-folder-iconbtn,
-.app-layout--custom-background .project-translate-page .ptv2-cockpit__folder-inline .project-translate-page__folder-menu-dropdown,
 .app-layout--custom-background .project-translate-page .ptv2-tab,
 .app-layout--custom-background .project-translate-page .ptv2-tab__badge,
 .app-layout--custom-background .project-translate-page .ptv2-retransl-list__item,
@@ -179,13 +171,8 @@
 .app-layout--custom-background .project-cache-page .cache-file-item:hover,
 .app-layout--custom-background .project-cache-page .cache-card__expand:hover,
 .app-layout--custom-background .project-cache-page .cache-card__delete:hover,
-.app-layout--custom-background .project-cache-page .cache-problems-group__header:hover,
-.app-layout--custom-background .sidebar__context-menu-item:hover:not(:disabled) {
+.app-layout--custom-background .project-cache-page .cache-problems-group__header:hover {
   background: rgba(255, 255, 255, calc(var(--custom-bg-surface-soft-opacity-resolved) + 0.18));
-}
-
-.app-layout--custom-background .project-translate-page .ptv2-cockpit__folder-inline .project-translate-page__folder-menu-item:hover:not(:disabled) {
-  background: rgba(255, 255, 255, calc(var(--custom-bg-surface-soft-opacity-resolved) + 0.16)) !important;
 }
 
 :root[data-theme='dark'] .app-layout--custom-background {
@@ -225,9 +212,7 @@
 :root[data-theme='dark'] .app-layout--custom-background .home-hero__stats,
 :root[data-theme='dark'] .app-layout--custom-background .project-cache-page .cache-layout,
 :root[data-theme='dark'] .app-layout--custom-background .project-dictionary-page .dict-layout,
-:root[data-theme='dark'] .app-layout--custom-background .sidebar__project-confirm-bubble,
-:root[data-theme='dark'] .app-layout--custom-background .sidebar__context-menu,
-:root[data-theme='dark'] .app-layout--custom-background .project-cache-page .cache-context-menu {
+:root[data-theme='dark'] .app-layout--custom-background .sidebar__project-confirm-bubble {
   background:
     linear-gradient(180deg, rgba(var(--tint-182230), calc(var(--custom-bg-surface-opacity-resolved) + 0.24)), rgba(var(--tint-0e1620), calc(var(--custom-bg-surface-opacity-resolved) + 0.12))),
     rgba(14, 22, 32, var(--custom-bg-surface-opacity-resolved));
@@ -258,9 +243,6 @@
 :root[data-theme='dark'] .app-layout--custom-background .project-cache-page .cache-card__readonly-textarea,
 :root[data-theme='dark'] .app-layout--custom-background .project-cache-page .cache-search,
 :root[data-theme='dark'] .app-layout--custom-background .project-cache-page .cache-card-list-loading,
-:root[data-theme='dark'] .app-layout--custom-background .project-cache-page .retransl-popover,
-:root[data-theme='dark'] .app-layout--custom-background .project-cache-page .retransl-popover__arrow,
-:root[data-theme='dark'] .app-layout--custom-background .project-cache-page .retransl-popover__input,
 :root[data-theme='dark'] .app-layout--custom-background .project-dictionary-page .dict-layout__sidebar,
 :root[data-theme='dark'] .app-layout--custom-background .project-dictionary-page .dict-create-file input,
 :root[data-theme='dark'] .app-layout--custom-background .project-dictionary-page .dict-search,
@@ -270,8 +252,7 @@
 :root[data-theme='dark'] .app-layout--custom-background .project-dictionary-page .dict-card__input,
 :root[data-theme='dark'] .app-layout--custom-background .project-dictionary-page .dict-card__note-input,
 :root[data-theme='dark'] .app-layout--custom-background .name-page .name-page__search,
-:root[data-theme='dark'] .app-layout--custom-background .name-page .name-page__gpt-toggle,
-:root[data-theme='dark'] .app-layout--custom-background .name-page .name-page__ai-popover {
+:root[data-theme='dark'] .app-layout--custom-background .name-page .name-page__gpt-toggle {
   background: var(--custom-bg-fill-soft) !important;
   backdrop-filter: blur(var(--custom-bg-surface-blur-soft));
   -webkit-backdrop-filter: blur(var(--custom-bg-surface-blur-soft));
@@ -315,7 +296,6 @@
 :root[data-theme='dark'] .app-layout--custom-background .home-open__input,
 :root[data-theme='dark'] .app-layout--custom-background .home-history__count,
 :root[data-theme='dark'] .app-layout--custom-background .project-translate-page .ptv2-folder-iconbtn,
-:root[data-theme='dark'] .app-layout--custom-background .project-translate-page .ptv2-cockpit__folder-inline .project-translate-page__folder-menu-dropdown,
 :root[data-theme='dark'] .app-layout--custom-background .project-translate-page .ptv2-tab,
 :root[data-theme='dark'] .app-layout--custom-background .project-translate-page .ptv2-tab__badge,
 :root[data-theme='dark'] .app-layout--custom-background .project-translate-page .ptv2-retransl-list__item,
@@ -348,19 +328,13 @@
 :root[data-theme='dark'] .app-layout--custom-background .project-cache-page .cache-card__delete:hover,
 :root[data-theme='dark'] .app-layout--custom-background .project-cache-page .cache-problems-group__header:hover,
 :root[data-theme='dark'] .app-layout--custom-background .project-dictionary-page .dict-file-item:hover,
-:root[data-theme='dark'] .app-layout--custom-background .project-dictionary-page .dict-file-tree__header:hover,
-:root[data-theme='dark'] .app-layout--custom-background .sidebar__context-menu-item:hover:not(:disabled) {
+:root[data-theme='dark'] .app-layout--custom-background .project-dictionary-page .dict-file-tree__header:hover {
   background: var(--custom-bg-fill-soft-hover);
-}
-
-:root[data-theme='dark'] .app-layout--custom-background .project-translate-page .ptv2-cockpit__folder-inline .project-translate-page__folder-menu-item:hover:not(:disabled) {
-  background: rgba(var(--tint-223148), calc(var(--custom-bg-surface-soft-opacity-resolved) + 0.12)) !important;
 }
 
 :root[data-theme='dark'] .app-layout--custom-background .project-dictionary-page .dict-card__input:focus,
 :root[data-theme='dark'] .app-layout--custom-background .project-dictionary-page .dict-create-file input:focus,
 :root[data-theme='dark'] .app-layout--custom-background .project-dictionary-page .dict-search:focus,
-:root[data-theme='dark'] .app-layout--custom-background .project-cache-page .retransl-popover__input:focus,
 :root[data-theme='dark'] .app-layout--custom-background .name-page .name-page__search:focus {
   background: var(--custom-bg-fill-strong) !important;
 }
@@ -369,7 +343,7 @@
    Agent 的两个大面板（主对话 cockpit / 会话栏）自带纯白（暗色下是近似不透明的深蓝）渐变，
    又没在上面的名单里，自定义背景下就是整块挡掉壁纸。这里换成静态半透明渐变，
    各自右上角那团品牌光晕保留——没了它这两块就不是 Agent 页了。
-   同时把输入框 / 「回到最新」/ 下发配置菜单按其它页的 fill-strong 档处理。 */
+   同时给输入框和「回到最新」使用同一档半透明底色。 */
 
 .app-layout--custom-background .agent-cockpit,
 .app-layout--custom-background .agent-sessions {
@@ -384,8 +358,7 @@
 }
 
 .app-layout--custom-background .agent-composer,
-.app-layout--custom-background .agent-jump-bottom,
-.app-layout--custom-background .agent-profile-menu {
+.app-layout--custom-background .agent-jump-bottom {
   background: var(--custom-bg-fill-strong) !important;
 }
 

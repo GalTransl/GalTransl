@@ -99,8 +99,7 @@
   padding: var(--space-2);
   border-radius: var(--radius-control);
   border: 1px solid rgba(var(--line-rgb), 0.9);
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(14px);
+  background: var(--color-floating-surface);
   box-shadow:
     0 14px 28px rgba(var(--tint-101828), 0.12),
     0 4px 8px rgba(var(--tint-101828), 0.06);

@@ -326,7 +326,7 @@
   position: fixed;
   z-index: 9999;
   min-width: 160px;
-  background: var(--color-surface);
+  background: var(--color-floating-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
@@ -1773,7 +1773,7 @@
   z-index: 2000;
   width: 240px;
   padding: 10px 12px 12px;
-  background: var(--color-surface);
+  background: var(--color-floating-surface);
   border: 1px solid var(--color-line);
   border-radius: 10px;
   box-shadow:
@@ -1802,7 +1802,7 @@
   width: 10px;
   height: 10px;
   transform: translateY(-50%) rotate(45deg);
-  background: var(--color-surface);
+  background: var(--color-floating-surface);
   border-left: 1px solid var(--color-line);
   border-bottom: 1px solid var(--color-line);
 }

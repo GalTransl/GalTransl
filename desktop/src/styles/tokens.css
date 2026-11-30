@@ -4,7 +4,8 @@
   --font-sans: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   --color-bg: #f4f7fb;
   --color-surface: rgba(255, 255, 255, 0.9);
-  --color-surface-strong: #ffffff;
+  --color-floating-surface: #ffffff;
+  --color-surface-strong: var(--color-floating-surface);
   --color-text: #1f2a37;
   --color-text-muted: #5b6b7f;
   --color-line: #d8e1ec;
@@ -77,7 +78,7 @@
   color-scheme: dark;
   --color-bg: #0d1219;
   --color-surface: rgba(21, 29, 41, 0.9);
-  --color-surface-strong: #141c28;
+  --color-floating-surface: #141c28;
   --color-text: #e5edf8;
   --color-text-muted: #9ba9bd;
   --color-line: #2d3b52;
@@ -392,7 +393,7 @@
 :root[data-palette='sakura']:not([data-theme='dark']) {
   --color-bg: #fcf3f8;
   --color-surface: rgba(255, 252, 254, 0.88);
-  --color-surface-strong: #fffcfe;
+  --color-floating-surface: #fffcfe;
   --color-text: #43293a;
   --color-text-muted: #8c6d80;
   --color-line: #f1dce8;
@@ -416,7 +417,7 @@
 :root[data-palette='sakura'][data-theme='dark'] {
   --color-bg: #1b1424;
   --color-surface: rgba(40, 28, 48, 0.9);
-  --color-surface-strong: #251b2f;
+  --color-floating-surface: #251b2f;
   --color-text: #f8ebf3;
   --color-text-muted: #c4a8bf;
   --color-line: #3e2d48;

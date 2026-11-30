@@ -3653,7 +3653,7 @@
   padding: 6px;
   border: 1px solid var(--agent-line);
   border-radius: 12px;
-  background: var(--color-surface-strong);
+  background: var(--color-floating-surface);
   box-shadow: 0 12px 30px rgba(var(--tint-101828), 0.16);
   animation: agent-profile-menu-in 140ms var(--ease-decel) both;
 }

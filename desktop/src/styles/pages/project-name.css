@@ -324,8 +324,7 @@
   z-index: 320;
   min-width: 240px;
   padding: var(--space-4);
-  background: rgba(255, 255, 255, 0.97);
-  backdrop-filter: blur(14px);
+  background: var(--color-floating-surface);
   border: 1px solid rgba(var(--line-rgb), 0.9);
   border-radius: var(--radius-card);
   box-shadow:
@@ -365,7 +364,6 @@
 }
 
 :root[data-theme='dark'] .name-page__ai-popover {
-  background: rgba(var(--tint-121b27), 0.96);
   border-color: rgba(var(--line-dark-rgb), 0.88);
   box-shadow:
     0 18px 34px rgba(4, 8, 14, 0.48),

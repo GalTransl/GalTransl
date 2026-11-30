@@ -77,3 +77,36 @@ test('every palette overrides all channels the default palette defines', () => {
     assert.deepEqual([...channelsOf(`:root[data-palette='${palette}']`)].sort(), [...defaults].sort());
   }
 });
+
+test('floating menus and backend dialogs use an opaque theme surface independently of wallpaper opacity', () => {
+  const surfaces = [
+    'select option', '.custom-select__panel', '.agent-profile-menu', '.sidebar__context-menu',
+    '.cache-context-menu', '.project-translate-page__folder-menu-dropdown', '.ptv2-backend-menu__dropdown',
+    '.name-page__ai-popover', '.retransl-popover', '.retransl-popover__arrow',
+    '.backend-profiles-page__dialog', '.backend-profiles-page__dialog--wide',
+  ];
+  const backgrounds = new Map(surfaces.map((surface) => [surface, new Set()]));
+  const opaqueColors = [];
+  for (const path of cssFiles(stylesDir)) {
+    const css = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const [,, color] of css.matchAll(/(^|\n)\s*--color-floating-surface:\s*([^;]+);/g)) {
+      assert.ok(path.endsWith('tokens.css'), `Menu color overridden in ${path}`);
+      assert.match(color, /^#[\da-f]{6}$/i);
+      opaqueColors.push(color);
+    }
+    for (const [, selectors, declarations] of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      const background = declarations.match(/\bbackground(?:-color)?:\s*([^;]+);/);
+      if (!background) continue;
+      for (const selector of selectors.split(',')) {
+        const target = selector.trim().split(/\s+/).at(-1);
+        const surface = selector.trim() === 'select option' ? 'select option' : target;
+        backgrounds.get(surface)?.add(background[1]);
+      }
+    }
+  }
+  assert.ok(opaqueColors.length >= 2, 'Expected opaque menu colors for light and dark themes');
+  for (const [surface, values] of backgrounds) {
+    const usesBaseClass = surface === '.ptv2-backend-menu__dropdown' || surface === '.backend-profiles-page__dialog--wide';
+    assert.deepEqual([...values], usesBaseClass ? [] : ['var(--color-floating-surface)'], surface);
+  }
+});

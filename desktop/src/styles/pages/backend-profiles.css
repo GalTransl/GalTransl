@@ -97,7 +97,7 @@
   gap: var(--space-3);
 }
 
-/* ── New-profile dialog ── */
+/* ── Backend profile dialogs ── */
 
 .backend-profiles-page__dialog-overlay {
   position: fixed;
@@ -117,7 +117,7 @@
   max-width: 420px;
   max-height: 100%;
   padding: var(--space-6);
-  background: var(--color-surface);
+  background: var(--color-floating-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-panel);
   box-shadow: 0 20px 50px rgba(var(--tint-101828), 0.18);

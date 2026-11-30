@@ -822,8 +822,6 @@
   gap: 2px;
   border-radius: 12px;
   border: 1px solid rgba(var(--accent-rgb), 0.22);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(var(--tint-f4f8ff), 0.96));
   box-shadow:
     0 20px 40px -12px rgba(var(--accent-rgb), 0.28),
     0 8px 16px -8px rgba(var(--tint-101828), 0.16),
@@ -918,7 +916,7 @@
   left: 24px;
   width: 10px;
   height: 10px;
-  background: #fff;
+  background: inherit;
   border-top: 1px solid rgba(var(--accent-rgb), 0.22);
   border-left: 1px solid rgba(var(--accent-rgb), 0.22);
   border-radius: 2px 0 0 0;
@@ -1104,8 +1102,6 @@
   gap: 2px;
   border-radius: 12px;
   border: 1px solid rgba(var(--accent-rgb), 0.22);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(var(--tint-f4f8ff), 0.96));
   box-shadow:
     0 20px 40px -12px rgba(var(--accent-rgb), 0.28),
     0 8px 16px -8px rgba(var(--tint-101828), 0.16),
@@ -1871,7 +1867,6 @@
 
 :root[data-theme='dark'] .ptv2-cockpit__folder-inline .project-translate-page__folder-menu-dropdown {
   border-color: rgba(var(--accent-bright-rgb), 0.28);
-  background: linear-gradient(180deg, rgba(var(--tint-1c283a), 0.98), rgba(var(--tint-121b28), 0.96));
   box-shadow:
     0 20px 40px -12px rgba(var(--tint-0c121c), 0.62),
     0 8px 16px -8px rgba(4, 8, 14, 0.44),
@@ -1885,7 +1880,6 @@
 
 :root[data-theme='dark'] .ptv2-backend-menu__dropdown {
   border-color: rgba(var(--accent-bright-rgb), 0.28);
-  background: linear-gradient(180deg, rgba(var(--tint-1c283a), 0.98), rgba(var(--tint-121b28), 0.96));
   box-shadow:
     0 20px 40px -12px rgba(var(--tint-0c121c), 0.62),
     0 8px 16px -8px rgba(4, 8, 14, 0.44),
@@ -1893,7 +1887,6 @@
 }
 
 :root[data-theme='dark'] .ptv2-backend-menu__dropdown::before {
-  background: rgb(var(--tint-1c283a));
   border-top-color: rgba(var(--accent-bright-rgb), 0.28);
   border-left-color: rgba(var(--accent-bright-rgb), 0.28);
 }
