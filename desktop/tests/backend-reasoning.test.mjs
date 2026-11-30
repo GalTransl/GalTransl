@@ -64,6 +64,22 @@ test('read-only profiles disable all reasoning controls and ignore edits', () =>
   } finally { f.dispose(); }
 });
 
+test('protocol pills select the API format on the existing token', () => {
+  const token = { token: 'sk-test', modelName: 'custom-alias', endpoint: 'https://example.com/v1' };
+  const f = fixture(false, { tokens: [token] });
+  try {
+    const radios = () => f.select('接口协议').findByProps({ role: 'radiogroup' }).findAllByProps({ role: 'radio' });
+    assert.deepEqual(radios().map((radio) => [radio.props.children, radio.props['aria-checked']]), [
+      ['OpenAI Chat Completions', true],
+      ['OpenAI Responses', false],
+      ['Anthropic Messages', false],
+    ]);
+    act(() => radios()[1].props.onClick());
+    assert.equal(radios()[1].props['aria-checked'], true);
+    assert.deepEqual(f.value().tokens, [{ ...token, apiFormat: 'openai-responses' }]);
+  } finally { f.dispose(); }
+});
+
 test('switching providers replaces the last connection and clears the old key', () => {
   const previous = { token: 'legacy-key', modelName: 'legacy-model' };
   const f = fixture(false, { tokens: [previous] });

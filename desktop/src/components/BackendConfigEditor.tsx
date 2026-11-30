@@ -369,7 +369,7 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
                 <div className="token-entry__body">
                 <label className="field field--inline">
                   <span>{translate("common:backendConfigEditor.apiFormat")}</span>
-                  <CustomSelect value={apiFormat} disabled={readOnly}
+                  <CustomSelect segmented className="token-entry__protocol" value={apiFormat} disabled={readOnly}
                     aria-label={translate("common:backendConfigEditor.apiFormat")}
                     onChange={(event) => updateToken(idx, 'apiFormat', event.target.value)}>
                     {MODEL_API_FORMATS.map((format) => <option key={format.value} value={format.value}>{format.label}</option>)}

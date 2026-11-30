@@ -522,6 +522,20 @@
   padding-top: var(--space-3);
 }
 
+.segmented-select.token-entry__protocol {
+  align-items: stretch;
+}
+
+.token-entry__protocol .segmented-select__option {
+  display: grid;
+  place-items: center;
+  min-height: 30px;
+  padding: 6px 14px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* 头部整条都能点：左边文字做成按钮，箭头按 aria-expanded 转 90°（右箭头 → 下箭头）。
    按钮要吃掉剩余宽度，收起时的摘要才能用省略号截断，而不是把删除按钮挤出去。 */
 .token-entry__toggle {
