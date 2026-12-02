@@ -162,12 +162,14 @@ export function CustomSelect({
         !containerRef.current.contains(target) &&
         !listRef.current?.contains(target)
       ) {
+        // A label forwards title/padding clicks to its button, reopening the dropdown after dismissal.
+        if (containerRef.current.closest('label')?.contains(target)) e.preventDefault();
         setOpen(false);
         setHighlightIdx(-1);
       }
     };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener('click', handler, true);
+    return () => document.removeEventListener('click', handler, true);
   }, [active, open]);
 
   // Scroll highlighted item into view
