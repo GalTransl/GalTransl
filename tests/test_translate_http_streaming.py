@@ -78,9 +78,10 @@ class EngineHttpClientStreamingTests(unittest.TestCase):
 class _RawSseServer:
     """Raw-socket SSE server so a test can drop the connection mid-body (FIN or RST).
 
-    ``mode``: "slow" keeps sending a chunk every 50ms for ~5s; "fin"/"rst" send a few chunks of a
-    chunked body and then close without the terminating chunk. ``disconnected`` is set when a write
-    fails, i.e. the client has closed its end.
+    ``mode``: "slow" keeps sending a chunk every 50ms for ~5s; "wait" sends one chunk and keeps
+    the connection open until cleanup; "fin"/"rst" send a few chunks of a chunked body and then close
+    without the terminating chunk. ``disconnected`` is set when a write fails, i.e. the client has closed
+    its end.
     """
 
     def __init__(self, mode: str):
@@ -127,6 +128,9 @@ class _RawSseServer:
                     conn.sendall(b"%x\r\n%s\r\n" % (len(payload), payload))
                 except OSError:
                     self.disconnected.set()
+                    return
+                if self.mode == "wait":
+                    self._stop.wait()
                     return
                 time.sleep(0.05)
                 if self.mode in ("fin", "rst") and index == 2:
@@ -177,17 +181,25 @@ class LiveStreamErrorTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(BaseTranslate._is_transport_error(caught.exception))
 
     async def test_cancelling_the_reading_task_still_cancels_it(self):
-        server = self._server("slow")
+        """Cancel a pending body read without racing the fixture's EOF on slow CI runners."""
+        server = self._server("wait")
         client = BaseTranslate._build_http_client(None)
         self.addAsyncCleanup(client.aclose)
 
-        task = asyncio.ensure_future(_read_body(client, f"http://127.0.0.1:{server.port}/"))
-        await asyncio.sleep(0.3)  # the task is now waiting for the next chunk
-        task.cancel()
-
-        with self.assertRaises(asyncio.CancelledError):
-            await task
-        self.assertTrue(task.cancelled())
+        async with client.stream("GET", f"http://127.0.0.1:{server.port}/", timeout=10.0) as response:
+            chunks = response.aiter_raw()
+            self.assertTrue(await asyncio.wait_for(anext(chunks), 10.0))
+            task = asyncio.ensure_future(anext(chunks))
+            try:
+                # The server sends no more chunks, so one loop turn starts a read that stays pending.
+                await asyncio.sleep(0)
+                self.assertTrue(task.cancel())
+                with self.assertRaises(asyncio.CancelledError):
+                    await asyncio.wait_for(task, 10.0)
+                self.assertTrue(task.cancelled())
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
 
     async def test_connection_dropped_mid_body_is_an_httpx_transport_error(self):
         for mode in ("fin", "rst"):
