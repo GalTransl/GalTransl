@@ -6,7 +6,7 @@ export const MODEL_API_FORMATS = [
   { value: 'anthropic-messages', label: 'Anthropic Messages' },
 ] as const;
 
-export type ModelApiFormat = typeof MODEL_API_FORMATS[number]['value'];
+export type ModelApiFormat = typeof MODEL_API_FORMATS[number]['value'] | 'openai-codex-responses';
 
 // 地址和协议参考 ZCode 内置供应商模板。Anthropic Messages 的地址写到 /v1 为止：
 // 后端只在显式协议的地址后面拼 /messages，不会再补 /v1。
@@ -39,6 +39,7 @@ export const MODEL_PROVIDERS = [
   { id: 'stepfun', nameKey: 'common:modelProviders.stepfun', logo: 'stepfun', apiFormat: 'anthropic-messages', endpoint: 'https://api.stepfun.com/v1', models: ['step-5-preview', 'step-3.7-flash'] },
   { id: 'stepfun-step-plan', nameKey: 'common:modelProviders.stepfunStepPlan', logo: 'stepfun', apiFormat: 'anthropic-messages', endpoint: 'https://api.stepfun.com/step_plan/v1', models: ['step-5-preview', 'step-3.7-flash'] },
   { id: 'openai', nameKey: 'common:modelProviders.openai', logo: 'openai', apiFormat: 'openai-responses', endpoint: 'https://api.openai.com/v1', models: ['gpt-5.4-mini', 'gpt-5.4'] },
+  { id: 'openai-codex', nameKey: 'common:modelProviders.openaiCodex', logo: 'openai', apiFormat: 'openai-codex-responses', endpoint: 'https://chatgpt.com/backend-api/codex', models: ['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol'] },
   { id: 'anthropic', nameKey: 'common:modelProviders.anthropic', logo: 'anthropic', apiFormat: 'anthropic-messages', endpoint: 'https://api.anthropic.com/v1', models: ['claude-sonnet-4-6', 'claude-haiku-4-5-20251001', 'claude-sonnet-5-5', 'claude-haiku-5-5'] },
   { id: 'xai', nameKey: 'common:modelProviders.xai', logo: 'xai', apiFormat: 'openai-responses', endpoint: 'https://api.x.ai/v1', models: ['grok-4.3', 'grok-4.7'] },
   { id: 'gemini', nameKey: 'common:modelProviders.gemini', logo: null, apiFormat: 'openai-chat-completions', endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai', models: ['gemini-2.5-flash', 'gemini-2.5-pro'] },

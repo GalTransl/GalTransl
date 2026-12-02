@@ -11,7 +11,7 @@ from random import choice
 from asyncio import Queue
 from openai import OpenAI
 import httpx
-from GalTransl.ModelAPI import CHAT_COMPLETIONS, create_chat, model_operation, opencode_session_headers, resolve_model_endpoint
+from GalTransl.ModelAPI import CHAT_COMPLETIONS, create_chat, model_api_key, model_operation, model_session_headers, resolve_model_endpoint
 from GalTransl.TerminalOutput import should_print_translation_logs, terminal_progress
 from GalTransl.Reasoning import apply_reasoning_kwargs, build_reasoning_kwargs
 
@@ -68,9 +68,9 @@ class COpenAIToken:
         reasoning_kwargs: Optional[dict] = None,
         api_format: str = CHAT_COMPLETIONS,
     ) -> None:
-        self.token: str = token
+        self.token: str = model_api_key(token, api_format)
         self.domain: str = domain
-        self.model_headers = opencode_session_headers(domain)
+        self.model_headers = model_session_headers(domain, api_format)
         self.model_name: str = model_name
         self.stream: bool = stream
         self.isAvailable: bool = isAvailable
@@ -117,7 +117,7 @@ class COpenAITokenPool:
 
         if all_tokens := config.getBackendConfigSection(section_name).get("tokens"):
             for tokenEntry in all_tokens:
-                token = tokenEntry["token"]
+                token = tokenEntry.get("token", "")
                 if "-example-" in token:
                     continue
                 api_format, domain = resolve_model_endpoint(tokenEntry.get("endpoint") or "", tokenEntry.get("apiFormat"))

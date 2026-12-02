@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CustomSelect } from './CustomSelect';
 import { Icon } from './Icon';
 import { Switch } from './Switch';
+import { CodexLogin } from './CodexLogin';
 import { fetchModelList } from '../lib/api';
 import { createModelBackend, createModelConnection, findModelProvider, MODEL_API_FORMATS, MODEL_PROVIDERS } from '../lib/modelProviders';
 import { message, resolveMessage, type LocalizedText } from '../i18n/core';
@@ -68,6 +69,8 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
 
   const tokens = (Array.isArray(oaiConfig.tokens) ? oaiConfig.tokens : []) as TokenEntry[];
   const lastToken = tokens[tokens.length - 1];
+  const [codexProvider] = useState(() => tokens.length > 0 && tokens.every((entry) => entry.apiFormat === 'openai-codex-responses')
+    ? MODEL_PROVIDERS.find((provider) => provider.id === 'openai-codex') : undefined);
   const selectedProvider = findModelProvider(lastToken?.endpoint, lastToken?.apiFormat);
 
   const tokenKeys = useStableListKeys(tokens);
@@ -166,7 +169,7 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
 
   // Tokens list operations
   const addToken = () => {
-    updateOai('tokens', [...tokens, createModelConnection()]);
+    updateOai('tokens', [...tokens, createModelConnection(codexProvider)]);
     setExpandedTokens(new Set([tokens.length]));
     setOpenDropdownKey(null);
   };
@@ -174,7 +177,7 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
   const applyProvider = (providerId: string) => {
     if (readOnly) return;
     const provider = MODEL_PROVIDERS.find((item) => item.id === providerId);
-    if (!provider) return;
+    if (!provider || provider.apiFormat === 'openai-codex-responses' || codexProvider) return;
     setExpandedTokens(new Set([Math.max(0, tokens.length - 1)]));
     setOpenDropdownKey(null);
     if (!hasOai) {
@@ -221,10 +224,13 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
   }, [tokenKeys]);
 
   const updateToken = useCallback((index: number, field: keyof TokenEntry, value: string | number | boolean | undefined) => {
-    if (readOnly) return;
-    const next = tokens.map((t, i) => i === index ? { ...t, [field]: value } : t);
+    if (readOnly || (field === 'apiFormat' && (codexProvider || value === 'openai-codex-responses'))) return;
+    const next = tokens.map((t, i) => {
+      if (i !== index) return t;
+      return { ...t, [field]: value };
+    });
     updateOai('tokens', next);
-  }, [tokens, updateOai, readOnly]);
+  }, [tokens, updateOai, readOnly, codexProvider]);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -266,7 +272,7 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
   return (
     <>
       {/* Backend type selector */}
-      <label className="field">
+      {!codexProvider && <label className="field">
         <span>{translate("common:backendConfigEditor.field_message_backend")}</span>
         <div className="backend-type-toggle">
           <label className="toggle-checkbox">
@@ -288,15 +294,15 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
             <span>{translate("common:backendConfigEditor.toggleCheckbox_message_sakuraModel")}</span>
           </label>
         </div>
-      </label>
+      </label>}
 
-      {!readOnly && (
+      {!readOnly && !codexProvider && (
         <label className="field field--inline">
           <span>{translate("common:backendConfigEditor.importProvider")}</span>
           <CustomSelect value={selectedProvider?.id ?? ''} onChange={(event) => applyProvider(event.target.value)}
             aria-label={translate("common:backendConfigEditor.importProvider")}>
             <option value="" disabled>{translate("common:backendConfigEditor.selectProvider")}</option>
-            {MODEL_PROVIDERS.map((provider) => <option key={provider.id} value={provider.id}>{translate(provider.nameKey)}</option>)}
+            {MODEL_PROVIDERS.filter((provider) => provider.apiFormat !== 'openai-codex-responses').map((provider) => <option key={provider.id} value={provider.id}>{translate(provider.nameKey)}</option>)}
           </CustomSelect>
           {lastToken && <span className="field__hint">{translate("common:backendConfigEditor.providerPresetTarget")}</span>}
         </label>
@@ -367,14 +373,15 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
                 </div>
                 <AnimatedCollapse open={open} className="token-entry__collapse">
                 <div className="token-entry__body">
-                <label className="field field--inline">
+                {apiFormat !== 'openai-codex-responses' && <label className="field field--inline">
                   <span>{translate("common:backendConfigEditor.apiFormat")}</span>
                   <CustomSelect segmented className="token-entry__protocol" value={apiFormat} disabled={readOnly}
                     aria-label={translate("common:backendConfigEditor.apiFormat")}
                     onChange={(event) => updateToken(idx, 'apiFormat', event.target.value)}>
                     {MODEL_API_FORMATS.map((format) => <option key={format.value} value={format.value}>{format.label}</option>)}
                   </CustomSelect>
-                </label>
+                </label>}
+                {apiFormat === 'openai-codex-responses' ? <CodexLogin readOnly={readOnly} /> : <>
                 <label className="field field--inline">
                   <span>{translate("common:backendConfigEditor.fieldFieldInline_message_aPIKey")}</span>
                   <input
@@ -395,6 +402,7 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
                     placeholder={translate("common:backendConfigEditor.fieldFieldInline_placeholder_http1270018080")}
                   />
                 </label>
+                </>}
                 <label className="field field--inline">
                   <span>{translate("common:backendConfigEditor.fieldFieldInline_message_modelName")}</span>
                   <div className="model-name-row">

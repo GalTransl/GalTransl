@@ -8,7 +8,7 @@ from typing import Any
 from GalTransl.Agent.context import _llm_timeout, _profile_context_window, _resolve_prompt_caching, _serialize_for_summary
 from GalTransl.Agent.core import SUMMARY_MAX_TOKENS
 from GalTransl.Agent.prompts import COMPACT_SUMMARY_PROMPT, _validated_compact_summary
-from GalTransl.ModelAPI import ANTHROPIC_MESSAGES, CHAT_COMPLETIONS, create_chat, opencode_session_headers, resolve_model_endpoint
+from GalTransl.ModelAPI import ANTHROPIC_MESSAGES, CHAT_COMPLETIONS, CODEX_RESPONSES, create_chat, model_api_key, model_session_headers, resolve_model_endpoint
 from GalTransl.Reasoning import apply_reasoning_kwargs, build_reasoning_kwargs
 
 
@@ -34,16 +34,16 @@ def resolve_llm_backend(profile: dict[str, Any], *, session_id: str = "") -> LLM
         raise RuntimeError("first token entry is not an object")
     token = str(first.get("token", "")).strip()
     model = str(first.get("modelName", "")).strip()
-    if not token or not model:
-        raise RuntimeError("请先在「翻译后端配置」页填写 token 和 modelName")
     api_format, base_url = resolve_model_endpoint(str(first.get("endpoint") or ""), first.get("apiFormat"))
+    if not model or (not token and api_format != CODEX_RESPONSES):
+        raise RuntimeError("请先在「翻译后端配置」页填写 token 和 modelName")
     try:
         from openai import OpenAI
     except ImportError as exc:  # pragma: no cover
         raise RuntimeError("openai 包未安装，Agent 无法运行") from exc
     return LLMBackend(
-        client=OpenAI(api_key=token, base_url=base_url, max_retries=0, timeout=_llm_timeout(),
-                      default_headers=opencode_session_headers(base_url, session_id)),
+        client=OpenAI(api_key=model_api_key(token, api_format), base_url=base_url, max_retries=0, timeout=_llm_timeout(),
+                      default_headers=model_session_headers(base_url, api_format, session_id)),
         model=model,
         context_window=_profile_context_window(profile),
         prompt_caching=_resolve_prompt_caching(section.get("promptCaching"), model, base_url)

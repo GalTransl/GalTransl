@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from collections.abc import AsyncIterator, Iterator
@@ -21,15 +22,18 @@ if TYPE_CHECKING:
 CHAT_COMPLETIONS = "openai-chat-completions"
 RESPONSES = "openai-responses"
 ANTHROPIC_MESSAGES = "anthropic-messages"
+CODEX_RESPONSES = "openai-codex-responses"
+CODEX_ENDPOINT = "https://chatgpt.com/backend-api/codex"
 MODEL_API_HISTORY = "model_api_history"
 _OPENCODE_SESSION_HEADER = "x-opencode-session"
 _OPENCODE_GO_PATH = "/inference/go"
 _OPERATIONS = {
     CHAT_COMPLETIONS: "/chat/completions", RESPONSES: "/responses", ANTHROPIC_MESSAGES: "/messages",
+    CODEX_RESPONSES: "/responses",
 }
 _DEFAULT_ENDPOINTS = {
     CHAT_COMPLETIONS: "https://api.openai.com/v1", RESPONSES: "https://api.openai.com/v1",
-    ANTHROPIC_MESSAGES: "https://api.anthropic.com/v1",
+    ANTHROPIC_MESSAGES: "https://api.anthropic.com/v1", CODEX_RESPONSES: CODEX_ENDPOINT,
 }
 
 
@@ -40,6 +44,12 @@ def resolve_model_endpoint(endpoint: str, api_format: object = None) -> tuple[st
     protocol = api_format or CHAT_COMPLETIONS
     if protocol not in _OPERATIONS:
         raise ValueError(f"Unsupported model API format: {protocol}")
+    if protocol == CODEX_RESPONSES:
+        # Subscription credentials must never be sent to an editable/custom API host.
+        if endpoint.strip().rstrip("/") not in ("", CODEX_ENDPOINT, CODEX_ENDPOINT + "/responses",
+                                               "https://chatgpt.com/backend-api"):
+            raise ValueError("OpenAI Codex 订阅只支持官方 ChatGPT 接口地址。")
+        return protocol, CODEX_ENDPOINT
     url = urlsplit(endpoint.strip() or _DEFAULT_ENDPOINTS[protocol])
     if url.scheme not in ("http", "https") or not url.netloc:
         raise ValueError("Model endpoint must be an HTTP(S) URL")
@@ -50,6 +60,11 @@ def resolve_model_endpoint(endpoint: str, api_format: object = None) -> tuple[st
     elif not path or (not api_format and not re.search(r"/v\d+", path)):
         path += "/v1"
     return protocol, urlunsplit((url.scheme, url.netloc, path, url.query, ""))
+
+
+def model_api_key(token: str, api_format: str) -> str:
+    # The SDK requires a nonempty key; fresh OAuth headers replace it for every Codex request.
+    return "codex-subscription" if api_format == CODEX_RESPONSES else token
 
 
 def model_operation(api_format: str) -> str:
@@ -69,7 +84,21 @@ def opencode_session_headers(endpoint: str, session_id: str = "") -> dict[str, s
     return {_OPENCODE_SESSION_HEADER: session_id or uuid4().hex}
 
 
+def model_session_headers(endpoint: str, api_format: str, session_id: str = "") -> dict[str, str]:
+    if api_format == CODEX_RESPONSES:
+        session = session_id or uuid4().hex
+        return {"session-id": session, "x-client-request-id": session}
+    return opencode_session_headers(endpoint, session_id)
+
+
 def model_list_request(endpoint: str, api_format: object, token: str) -> tuple[str, dict[str, str]]:
+    if api_format == CODEX_RESPONSES:
+        from GalTransl import GALTRANSL_VERSION
+        from GalTransl.CodexAuth import CODEX_AUTH
+        _, base_url = resolve_model_endpoint(endpoint, api_format)
+        return base_url + "/models?client_version=" + GALTRANSL_VERSION, {
+            "User-Agent": GALTRANSL_USER_AGENT, **CODEX_AUTH.headers(),
+        }
     url = urlsplit(endpoint.strip())
     if not url.path.rstrip("/").endswith("/models"):
         protocol, base_url = resolve_model_endpoint(endpoint, api_format)
@@ -102,7 +131,7 @@ def model_list_ids(data: object, url: str, api_format: str | None) -> list[str]:
         if isinstance(item, dict):
             if protocol and isinstance(item.get("api"), dict) and protocol not in item["api"]:
                 continue
-            model = item.get("id") or item.get("name") or item.get("model")
+            model = item.get("id") or item.get("slug") or item.get("name") or item.get("model")
             if isinstance(model, str) and model:
                 models.append(model)
     return list(dict.fromkeys(models))
@@ -111,10 +140,21 @@ def model_list_ids(data: object, url: str, api_format: str | None) -> list[str]:
 def create_chat(client: OpenAI, api_format: str = CHAT_COMPLETIONS, **request) -> ChatCompletion | Iterator[ChatCompletionChunk]:
     if api_format == CHAT_COMPLETIONS:
         return client.chat.completions.create(**_chat_request(client, request))
+    if api_format == CODEX_RESPONSES:
+        from GalTransl.CodexAuth import CODEX_AUTH
+        request["extra_headers"] = {**(request.get("extra_headers") or {}), **CODEX_AUTH.headers()}
     body, options, scope = _native_request(client, api_format, request)
-    if request.get("stream"):
+    if request.get("stream") or api_format == CODEX_RESPONSES:
         stream = client.post(_OPERATIONS[api_format], body=body, options=options, cast_to=object, stream=True, stream_cls=Stream[object])
-        return _stream_chunks(stream, scope)
+        if request.get("stream"):
+            return _stream_chunks(stream, scope)
+        converter = _NativeStream(scope)
+        with stream:
+            for event in stream:
+                converter.feed(event)
+                if converter.terminal:
+                    return _completion(converter.result, scope)
+        raise ConnectionError("Model stream disconnected before its final event")
     result = client.post(_OPERATIONS[api_format], body=body, options=options, cast_to=object)
     return _completion(result, scope)
 
@@ -124,10 +164,21 @@ async def create_chat_async(
 ) -> ChatCompletion | AsyncIterator[ChatCompletionChunk]:
     if api_format == CHAT_COMPLETIONS:
         return await client.chat.completions.create(**_chat_request(client, request))
+    if api_format == CODEX_RESPONSES:
+        from GalTransl.CodexAuth import CODEX_AUTH
+        request["extra_headers"] = {**(request.get("extra_headers") or {}), **await asyncio.to_thread(CODEX_AUTH.headers)}
     body, options, scope = _native_request(client, api_format, request)
-    if request.get("stream"):
+    if request.get("stream") or api_format == CODEX_RESPONSES:
         stream = await client.post(_OPERATIONS[api_format], body=body, options=options, cast_to=object, stream=True, stream_cls=AsyncStream[object])
-        return _async_stream_chunks(stream, scope)
+        if request.get("stream"):
+            return _async_stream_chunks(stream, scope)
+        converter = _NativeStream(scope)
+        async with stream:
+            async for event in stream:
+                converter.feed(event)
+                if converter.terminal:
+                    return _completion(converter.result, scope)
+        raise ConnectionError("Model stream disconnected before its final event")
     result = await client.post(_OPERATIONS[api_format], body=body, options=options, cast_to=object)
     return _completion(result, scope)
 
@@ -162,7 +213,16 @@ def _native_request(client: OpenAI | AsyncOpenAI, api_format: str, request: dict
         if not _is_opencode_go(str(client.base_url)):
             headers["Authorization"] = Omit()
         return _anthropic_request(request, scope), options, scope
-    return _responses_request(request, scope), options, scope
+    body = _responses_request(request, scope)
+    if api_format == CODEX_RESPONSES:
+        resolve_model_endpoint(str(client.base_url), api_format)
+        body["stream"] = True
+        body["include"] = ["reasoning.encrypted_content"]
+        # Pi sends system prompts as developer input items on the Codex endpoint.
+        body["input"] = [{**item, "role": "developer"} if item.get("role") == "system" else item for item in body["input"]]
+        if session := headers.get("session-id") or client.default_headers.get("session-id"):
+            body["prompt_cache_key"] = session
+    return body, options, scope
 
 
 def _body(request: dict) -> dict:
@@ -414,6 +474,9 @@ class _NativeStream:
                 return self._chunk({"content": "".join(part.get("text", part.get("refusal", "")) for part in item["content"])})
             if item["type"] == "function_call" and index not in self.sent_arguments:
                 return self._chunk({"tool_calls": [{"index": index, "function": {"arguments": item["arguments"]}}]})
+        if kind == "response.done" and self.scope[0] == CODEX_RESPONSES:
+            self.result = event["response"]
+            return self._end(self.result.get("output") or [])
         if kind in ("response.completed", "response.incomplete", "response.failed", "response.cancelled"):
             self.result = event["response"]
             return self._end(self.result.get("output") or [])

@@ -3550,11 +3550,11 @@ def build_handler(registry: JobRegistry):
                     model_name = token_entry.get("modelName", oai_section.get("rewriteModelName", "gpt-4o-mini"))
                     timeout = oai_section.get("apiTimeout", 300)
 
-                    if not api_key or "-example-" in api_key:
+                    if (not api_key and token_entry.get("apiFormat") != "openai-codex-responses") or "-example-" in api_key:
                         self._send_json({"error": "后端配置中的 API token 无效"}, status=HTTPStatus.BAD_REQUEST)
                         return
 
-                    from GalTransl.ModelAPI import create_chat, opencode_session_headers, resolve_model_endpoint
+                    from GalTransl.ModelAPI import create_chat, model_api_key, model_session_headers, resolve_model_endpoint
 
                     try:
                         api_format, base_url = resolve_model_endpoint(endpoint or "", token_entry.get("apiFormat"))
@@ -3593,7 +3593,7 @@ def build_handler(registry: JobRegistry):
                     from openai import OpenAI
                     from GalTransl.Reasoning import build_reasoning_kwargs
 
-                    client = OpenAI(api_key=api_key, base_url=base_url, default_headers=opencode_session_headers(base_url))
+                    client = OpenAI(api_key=model_api_key(api_key, api_format), base_url=base_url, default_headers=model_session_headers(base_url, api_format))
                     stream = create_chat(client, api_format,
                         model=model_name,
                         messages=[
@@ -3821,12 +3821,54 @@ def build_handler(registry: JobRegistry):
 
             self._send_json({"error": "not found"}, status=HTTPStatus.NOT_FOUND)
 
+        def _route_codex_auth(self, method: str) -> bool:
+            path = urlparse(self.path).path
+            base = "/api/model-auth/openai-codex"
+            if path != base and not path.startswith(base + "/"):
+                return False
+            from GalTransl.Extraction.http import trusted_request
+            from GalTransl.CodexAuth import CODEX_AUTH
+            if not trusted_request(self):
+                self._send_json({"error": "Local client required"}, status=HTTPStatus.FORBIDDEN)
+                return True
+            try:
+                if method == "GET" and path == base:
+                    self._send_json(CODEX_AUTH.status())
+                    return True
+                payload = self._read_json_body() if method == "POST" else {}
+                if not isinstance(payload, dict):
+                    raise ValueError("Expected a JSON object")
+                if method == "POST" and path == base + "/login":
+                    self._send_json(CODEX_AUTH.start())
+                    return True
+                if method == "POST" and path == base + "/complete":
+                    login_id, callback = payload.get("loginId"), payload.get("callbackUrl")
+                    if not isinstance(login_id, str) or not isinstance(callback, str):
+                        raise ValueError("loginId and callbackUrl are required")
+                    self._send_json(CODEX_AUTH.complete(login_id, callback))
+                    return True
+                if method == "POST" and path == base + "/cancel":
+                    CODEX_AUTH.cancel()
+                    self._send_json(CODEX_AUTH.status())
+                    return True
+                if method == "POST" and path == base + "/logout":
+                    self._send_json(CODEX_AUTH.logout())
+                    return True
+                self._send_json({"error": "not found"}, status=HTTPStatus.NOT_FOUND)
+            except (ValueError, RuntimeError) as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            except Exception:
+                self._send_json({"error": "OpenAI Codex 登录失败，请重试。"}, status=HTTPStatus.BAD_GATEWAY)
+            return True
+
         def do_GET(self) -> None:
             if self._route_memories("GET"):
                 return
             if route_update(self, "GET", GALTRANSL_VERSION):
                 return
             if route_extraction(self, "GET"):
+                return
+            if self._route_codex_auth("GET"):
                 return
             parsed = urlparse(self.path)
             path = parsed.path
@@ -4076,6 +4118,8 @@ def build_handler(registry: JobRegistry):
             if route_update(self, "POST", GALTRANSL_VERSION):
                 return
             if route_extraction(self, "POST"):
+                return
+            if self._route_codex_auth("POST"):
                 return
             parsed = urlparse(self.path)
             path = parsed.path
@@ -4452,6 +4496,11 @@ def build_handler(registry: JobRegistry):
                     from GalTransl.ModelAPI import model_list_ids, model_list_request
 
                     api_format = payload.get("apiFormat")
+                    if api_format == "openai-codex-responses":
+                        from GalTransl.Extraction.http import trusted_request
+                        if not trusted_request(self):
+                            self._send_json({"error": "Local client required"}, status=HTTPStatus.FORBIDDEN)
+                            return
                     url, headers = model_list_request(endpoint, api_format, token)
 
                     import urllib.request

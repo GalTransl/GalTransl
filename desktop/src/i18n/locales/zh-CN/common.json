@@ -411,6 +411,20 @@
     "current": "GalTransl Desktop - v{{version}}",
     "updateAvailable": "GalTransl Desktop - v{{version}}（有新版本）"
   },
+  "codexLogin": {
+    "login": "登录 OpenAI Codex",
+    "logout": "退出账号",
+    "cancel": "取消登录",
+    "connected": "已登录：{{account}}",
+    "disconnected": "尚未登录 OpenAI Codex 订阅账号",
+    "hint": "使用 ChatGPT 订阅账号授权，无需填写 API Key。此设备上的 Codex 配置共用该账号，登录信息仅保存在本机。",
+    "waiting": "请在浏览器中完成登录，完成后这里会自动更新。也可以粘贴完整回调链接完成登录。",
+    "manualHint": "登录回调端口正被其他程序占用。请在浏览器完成授权后，把地址栏中的完整回调链接粘贴到下方。",
+    "callback": "完整回调链接",
+    "complete": "完成登录",
+    "openBrowser": "打开登录页面",
+    "failed": "OpenAI Codex 登录操作失败，请重试。"
+  },
   "modelProviders": {
     "zhipu": "BigModel API",
     "zai": "Z.ai API",
@@ -436,6 +450,7 @@
     "stepfun": "阶跃星辰 API",
     "stepfunStepPlan": "阶跃星辰 Step Plan",
     "openai": "OpenAI",
+    "openaiCodex": "OpenAI Codex 订阅",
     "anthropic": "Anthropic",
     "xai": "xAI",
     "gemini": "Google Gemini",

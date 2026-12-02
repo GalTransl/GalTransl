@@ -206,6 +206,82 @@ def test_legacy_endpoint_defaults_to_chat_completions():
     assert resolve_model_endpoint("https://api.example.com/proxy", CHAT_COMPLETIONS) == (CHAT_COMPLETIONS, "https://api.example.com/proxy")
 
 
+@pytest.mark.parametrize("final_event", ["response.completed", "response.done"])
+@pytest.mark.parametrize("streaming", [False, True])
+def test_codex_subscription_uses_local_credentials_and_sse_for_all_callers(provider, tmp_path, monkeypatch, streaming, final_event):
+    """Codex subscriptions use account headers and SSE even for non-streaming translation templates."""
+    from GalTransl.ModelAPI import CODEX_ENDPOINT, CODEX_RESPONSES
+
+    monkeypatch.setenv("GALTRANSL_DATA_DIR", str(tmp_path))
+    (tmp_path / "openai-codex-auth.json").write_text(json.dumps({
+        "access": "subscription-access", "refresh": "private-refresh", "expires": 9999999999,
+        "account_id": "subscription-account", "email": "test@example.invalid",
+    }))
+    url, requests, replies = provider
+    final = {"id": "resp_codex", "status": "completed", "output": [
+        {"type": "message", "content": [{"type": "output_text", "text": "Done"}]},
+    ], "usage": {"input_tokens": 20, "output_tokens": 5}}
+    replies.extend([[{"type": "response.output_text.delta", "delta": "Done"},
+                    {"type": final_event, "response": final}]] * 2)
+    send = DefaultHttpxClient.send
+
+    def redirect(client, request, **kwargs):
+        assert str(request.url) == CODEX_ENDPOINT + "/responses"
+        request.url = type(request.url)(url + "/codex/responses")
+        return send(client, request, **kwargs)
+
+    monkeypatch.setattr(DefaultHttpxClient, "send", redirect)
+    profile = {"OpenAI-Compatible": {"tokens": [{"endpoint": CODEX_ENDPOINT, "apiFormat": CODEX_RESPONSES,
+                                                 "modelName": "test", "token": ""}]}}
+    backend = resolve_llm_backend(profile, session_id="session-test")
+    with backend.client as client:
+        result = create_chat(client, CODEX_RESPONSES, model="test", messages=_MESSAGES, stream=streaming)
+        if streaming:
+            chunks = list(result)
+            assert "".join(chunk.choices[0].delta.content or "" for chunk in chunks) == "Done"
+            assert chunks[-1].usage.prompt_tokens == 20
+        else:
+            assert result.choices[0].message.content == "Done"
+            assert result.usage.prompt_tokens == 20
+
+    async def run():
+        async with AsyncOpenAI(api_key="codex-subscription", base_url=CODEX_ENDPOINT, max_retries=0) as client:
+            send_async = client._client.send
+
+            async def redirect_async(request, **kwargs):
+                assert str(request.url) == CODEX_ENDPOINT + "/responses"
+                request.url = type(request.url)(url + "/codex/responses")
+                return await send_async(request, **kwargs)
+
+            monkeypatch.setattr(client._client, "send", redirect_async)
+            result = await create_chat_async(client, CODEX_RESPONSES, model="test", messages=_MESSAGES, stream=streaming)
+            if streaming:
+                chunks = [chunk async for chunk in result]
+                assert chunks[-1].choices[0].finish_reason == "stop"
+                return
+            assert result.choices[0].message.content == "Done"
+
+    asyncio.run(run())
+    for _, headers, body in requests:
+        assert headers["authorization"] == "Bearer subscription-access"
+        assert headers["chatgpt-account-id"] == "subscription-account"
+        assert headers["originator"] == "galtransl"
+        assert body["stream"] is True
+        assert body["store"] is False
+        assert body["input"][0]["role"] == "developer"
+    assert requests[0][1]["session-id"] == "session-test"
+    assert requests[0][2]["prompt_cache_key"] == "session-test"
+
+
+def test_codex_credentials_cannot_be_sent_to_a_custom_endpoint():
+    from GalTransl.ModelAPI import CODEX_ENDPOINT, CODEX_RESPONSES
+
+    assert resolve_model_endpoint("", CODEX_RESPONSES) == (CODEX_RESPONSES, CODEX_ENDPOINT)
+    assert resolve_model_endpoint(CODEX_ENDPOINT + "/responses", CODEX_RESPONSES) == (CODEX_RESPONSES, CODEX_ENDPOINT)
+    with pytest.raises(ValueError, match="官方"):
+        resolve_model_endpoint("https://chatgpt.com.example.invalid/backend-api/codex", CODEX_RESPONSES)
+
+
 def _desktop_provider_presets():
     source = (Path(__file__).resolve().parents[1] / "desktop/src/lib/modelProviders.ts").read_text(encoding="utf-8")
     return re.findall(r"\{ id: '([^']+)'.*?apiFormat: '([^']+)', endpoint: '([^']+)'", source)
@@ -221,6 +297,9 @@ def test_desktop_provider_presets_resolve_to_versioned_base_urls():
     assert len({(api_format, endpoint) for _, api_format, endpoint in presets}) == len(presets)
     for provider_id, api_format, endpoint in presets:
         assert resolve_model_endpoint(endpoint, api_format) == (api_format, endpoint), provider_id
+        if provider_id == "openai-codex":
+            assert endpoint == "https://chatgpt.com/backend-api/codex"
+            continue
         assert re.search(r"/v\d+(beta)?(/openai)?$", endpoint), provider_id
 
 
@@ -319,3 +398,49 @@ def test_opencode_go_discovery_lists_only_models_that_support_selected_protocol(
             assert json.load(response)["models"] == ["minimax", "old-entry"]
     assert requests[0][1]["authorization"] == "Bearer test-key"
     assert requests[0][1]["x-opencode-session"]
+
+
+def test_codex_discovery_uses_subscription_headers_and_model_slugs(provider, tmp_path, monkeypatch):
+    from GalTransl.ModelAPI import CODEX_ENDPOINT, CODEX_RESPONSES
+
+    monkeypatch.setenv("GALTRANSL_DATA_DIR", str(tmp_path))
+    (tmp_path / "openai-codex-auth.json").write_text(json.dumps({
+        "access": "subscription-access", "refresh": "private-refresh", "expires": 9999999999,
+        "account_id": "subscription-account", "email": "test@example.invalid",
+    }))
+    url, requests, replies = provider
+    replies.append({"models": [{"slug": "codex-one"}, {"slug": "codex-one"}, {"slug": "codex-two"}]})
+    open_request = OpenerDirector.open
+
+    def redirect(opener, request, *args, **kwargs):
+        if request.full_url.startswith("http://127.0.0.1:"):
+            return open_request(opener, request, *args, **kwargs)
+        assert request.full_url.startswith(CODEX_ENDPOINT + "/models?client_version=")
+        return open_request(opener, Request(url + "/models", headers=dict(request.header_items())), *args, **kwargs)
+
+    monkeypatch.setattr(OpenerDirector, "open", redirect)
+    with _serve(build_handler(JobRegistry())) as galtransl:
+        payload = {"endpoint": CODEX_ENDPOINT, "apiFormat": CODEX_RESPONSES, "token": ""}
+        request = Request(galtransl + "/api/openai-models", data=json.dumps(payload).encode(),
+                          headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(request, timeout=5) as response:
+            assert json.load(response)["models"] == ["codex-one", "codex-two"]
+    assert requests[0][1]["authorization"] == "Bearer subscription-access"
+    assert requests[0][1]["chatgpt-account-id"] == "subscription-account"
+
+
+def test_codex_profiles_work_without_api_keys_in_translation_and_extraction():
+    from types import SimpleNamespace
+    from GalTransl.COpenAI import COpenAITokenPool
+    from GalTransl.Extraction.runtime import model_config
+    from GalTransl.ModelAPI import CODEX_ENDPOINT, CODEX_RESPONSES
+
+    section = {"tokens": [{"modelName": "codex-test", "apiFormat": CODEX_RESPONSES}]}
+    pool = COpenAITokenPool(SimpleNamespace(getBackendConfigSection=lambda _: section), "ForGal")
+    token = pool.tokens[0][1]
+    assert token.domain == CODEX_ENDPOINT
+    assert token.api_format == CODEX_RESPONSES
+    assert token.model_headers["session-id"]
+    config = model_config({"OpenAI-Compatible": section})
+    assert config["baseUrl"] == CODEX_ENDPOINT
+    assert config["id"] == "codex-test"

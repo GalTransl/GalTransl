@@ -177,7 +177,9 @@ backendSpecific:
 
 桌面端在「模型设置 → 新建配置」点选供应商，或创建自定义供应商。内置预设覆盖 OpenAI、Anthropic、xAI、Google Gemini、DeepSeek、Kimi、智谱 BigModel / Z.ai、MiniMax、阿里云百炼、小米 MiMo、腾讯 TokenHub、火山方舟、阶跃星辰、硅基流动、OpenRouter 和 OpenCode Go，以及各家的 Coding Plan / Token Plan 入口。选好后在编辑弹窗中填写 API Key，可选用预设模型、拉取模型列表或手动输入模型 ID。编辑配置时，「导入供应商预设」会更新最后一条令牌。需要配置多条连接时，先点「添加令牌」，再为新令牌选择供应商。同一方案里的每条连接都可单独选择接口协议。
 
-YAML 中的 `apiFormat` 支持 `openai-chat-completions`、`openai-responses` 和 `anthropic-messages`。缺省走 Chat Completions，沿用旧配置的 `/v1` 补全规则。显式选择协议时可填写供应商的 Base URL 或该协议的完整请求地址。Google Gemini 预设使用 Google 提供的 OpenAI 兼容接口。
+使用 OpenAI Codex 订阅时，在「模型设置 → 新建配置」选择「OpenAI Codex 订阅」，点击「登录 OpenAI Codex」，在浏览器中授权 ChatGPT 账号后保存配置，无需填写 API Key。此订阅仅通过独立入口创建，不在自定义或其他供应商的接口协议、导入预设中显示。翻译、翻译 Agent 和提取 Agent 均可使用这份配置。若登录回调端口被 Codex CLI 等程序占用，可将浏览器地址栏中的完整回调链接粘贴回界面完成登录。登录凭据保存在用户数据目录的 `openai-codex-auth.json`，不会写入项目 YAML 或后端配置；过期时自动刷新，退出账号会删除本机凭据。此设备上的 Codex 配置共用一个账号。
+
+YAML 中的 `apiFormat` 支持 `openai-chat-completions`、`openai-responses`、`anthropic-messages` 和 `openai-codex-responses`。Codex 订阅使用固定的官方 ChatGPT 接口。缺省走 Chat Completions，沿用旧配置的 `/v1` 补全规则。显式选择协议时可填写供应商的 Base URL 或该协议的完整请求地址。Google Gemini 预设使用 Google 提供的 OpenAI 兼容接口。
 
 发往模型服务的请求统一使用 `GalTransl/<版本号>` 作为 User-Agent，包括拉取模型列表和可用性检测。
 

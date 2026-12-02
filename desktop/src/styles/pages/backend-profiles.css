@@ -709,3 +709,19 @@
 .field__hint--error {
   color: var(--color-danger);
 }
+
+.codex-login {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+
+.codex-login p { margin: 0; }
+
+.codex-login__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

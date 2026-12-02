@@ -1478,6 +1478,24 @@ export async function renameBackendProfile(oldName: string, newName: string) {
   return { success: true, name: to };
 }
 
+// ---- OpenAI Codex subscription login ----
+
+export type CodexAuthStatus = {
+  connected: boolean;
+  account: string;
+  login: { id: string; url: string; error: string; manual: boolean } | null;
+};
+
+export function fetchCodexAuth() {
+  return apiRequest<CodexAuthStatus>('/api/model-auth/openai-codex');
+}
+
+export function updateCodexAuth(action: 'login' | 'complete' | 'cancel' | 'logout', payload: { loginId?: string; callbackUrl?: string } = {}) {
+  return apiRequest<CodexAuthStatus>(`/api/model-auth/openai-codex/${action}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+}
+
 // ---- OpenAI-Compatible model list query ----
 
 export interface FetchModelListPayload {

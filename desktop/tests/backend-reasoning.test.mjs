@@ -5,7 +5,9 @@ import { act, create } from 'react-test-renderer';
 import { createTypeScriptLoader } from './helpers/load-typescript.mjs';
 
 function fixture(readOnly = false, initialConfig = { tokens: [{ token: 'sk-test', modelName: 'custom-alias', endpoint: '' }] }) {
-  const load = createTypeScriptLoader();
+  const load = createTypeScriptLoader({}, {
+    '../lib/api': { async fetchCodexAuth() { return { connected: false, account: '', login: null }; } },
+  });
   const { BackendConfigEditor } = load(new URL('../src/components/BackendConfigEditor.tsx', import.meta.url));
   const { CustomSelect } = load(new URL('../src/components/CustomSelect.tsx', import.meta.url));
   let config = { 'OpenAI-Compatible': initialConfig };
@@ -19,6 +21,7 @@ function fixture(readOnly = false, initialConfig = { tokens: [{ token: 'sk-test'
     node.parent.props.children[0].props.children === label && (currentValue === undefined || node.props.value === currentValue));
   return {
     value: () => JSON.parse(JSON.stringify(config['OpenAI-Compatible'])),
+    root: () => renderer.root,
     select,
     change(label, value, currentValue) { act(() => select(label, currentValue).props.onChange({ target: { value } })); },
     addToken() {
@@ -144,5 +147,50 @@ test('OpenCode Go presets select the API format and model without adding tokens'
         token: '', endpoint: `https://opencode.ai/inference/go/${path}/v1`, apiFormat, modelName,
       }]);
     }
+  } finally { f.dispose(); }
+});
+
+
+test('custom and regular provider profiles cannot select or import Codex subscriptions', () => {
+  const f = fixture();
+  try {
+    for (const provider of ['', 'openai', 'anthropic']) {
+      if (provider) f.change('导入供应商预设', provider);
+      const before = f.value();
+      assert.equal(f.select('导入供应商预设').findAllByType('option').some((node) => node.props.value === 'openai-codex'), false);
+      assert.equal(f.select('接口协议').findAllByType('option').some((node) => node.props.value === 'openai-codex-responses'), false);
+      f.change('导入供应商预设', 'openai-codex');
+      f.change('接口协议', 'openai-codex-responses');
+      assert.deepEqual(f.value(), before);
+      assert.equal(f.root().findAllByProps({ className: 'codex-login' }).length, 0);
+    }
+  } finally { f.dispose(); }
+});
+
+test('dedicated Codex entry shows subscription login and keeps added connections in subscription mode', async () => {
+  const load = createTypeScriptLoader();
+  const { MODEL_PROVIDERS, createModelBackend } = load(new URL('../src/lib/modelProviders.ts', import.meta.url));
+  const provider = MODEL_PROVIDERS.find((item) => item.id === 'openai-codex');
+  assert.ok(provider);
+  let f;
+  await act(async () => { f = fixture(false, createModelBackend(provider)); });
+  try {
+    assert.equal(f.select('接口协议'), undefined);
+    assert.equal(f.select('导入供应商预设'), undefined);
+    assert.equal(f.root().findAllByProps({ className: 'backend-type-toggle' }).length, 0);
+    assert.equal(f.root().findAllByProps({ className: 'codex-login' }).length, 1);
+    assert.equal(f.root().findAllByType('input').some((node) => node.props.placeholder === 'sk-...'), false);
+    await act(async () => { f.addToken(); });
+    assert.equal(f.value().tokens.length, 2);
+    assert.ok(f.value().tokens.every((token) => token.apiFormat === 'openai-codex-responses'
+      && token.endpoint === 'https://chatgpt.com/backend-api/codex' && token.token === ''));
+    assert.equal(f.select('接口协议'), undefined);
+    for (const button of f.root().findAllByProps({ className: 'token-entry__remove-btn' }).reverse()) {
+      act(() => button.props.onClick());
+    }
+    assert.equal(f.value().tokens.length, 0);
+    assert.equal(f.select('导入供应商预设'), undefined);
+    await act(async () => { f.addToken(); });
+    assert.equal(f.value().tokens[0].apiFormat, 'openai-codex-responses');
   } finally { f.dispose(); }
 });

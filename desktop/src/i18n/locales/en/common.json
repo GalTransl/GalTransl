@@ -411,6 +411,20 @@
     "current": "GalTransl Desktop - v{{version}}",
     "updateAvailable": "GalTransl Desktop - v{{version}} (update available)"
   },
+  "codexLogin": {
+    "login": "Sign in to OpenAI Codex",
+    "logout": "Sign out",
+    "cancel": "Cancel sign-in",
+    "connected": "Signed in: {{account}}",
+    "disconnected": "Not signed in to an OpenAI Codex subscription",
+    "hint": "Authorize with your ChatGPT subscription; no API key is needed. Codex profiles on this device share this account. Credentials are stored locally.",
+    "waiting": "Complete sign-in in your browser. This status will update automatically. You can also paste the full callback URL to finish.",
+    "manualHint": "Another application is using the sign-in callback port. Complete authorization in your browser, then paste the full callback URL from its address bar below.",
+    "callback": "Full callback URL",
+    "complete": "Complete sign-in",
+    "openBrowser": "Open sign-in page",
+    "failed": "OpenAI Codex sign-in failed. Please try again."
+  },
   "modelProviders": {
     "zhipu": "BigModel API",
     "zai": "Z.ai API",
@@ -436,6 +450,7 @@
     "stepfun": "StepFun API",
     "stepfunStepPlan": "StepFun Step Plan",
     "openai": "OpenAI",
+    "openaiCodex": "OpenAI Codex subscription",
     "anthropic": "Anthropic",
     "xai": "xAI",
     "gemini": "Google Gemini",
