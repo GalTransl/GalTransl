@@ -1053,7 +1053,7 @@ export function DictionaryManager(props: DictionaryManagerProps) {
         ) : null}
       />
 
-      {(localError || error) && <InlineFeedback tone="error" title={translate("projects:dictionaryManager.projectDictionaryPage_title_failed")} description={localError || error || ''} />}
+      {(localError || error) && <InlineFeedback className="inline-alert--floating" dedupeKey={null} tone="error" title={translate("projects:dictionaryManager.projectDictionaryPage_title_failed")} description={localError || error || ''} />}
       {info && <InlineFeedback className="inline-alert--floating" tone="success" title={translate("projects:dictionaryManager.projectDictionaryPage_title_success")} description={info} />}
       {previewNotice && <p className="inline-feedback" role="status">{previewNotice}</p>}
 

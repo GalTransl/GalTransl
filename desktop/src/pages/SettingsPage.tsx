@@ -502,7 +502,7 @@ export function SettingsPage() {
           ariaLabel={translate("settings:settingsSectionNav.ariaLabel_sections")}
         />
 
-        <div className="settings-page__main">
+        <div key={activeSection} className="settings-page__main section-fade-in">
         {activeSection === 'appearance' && (
         <section className="panel">
           <header className="panel__header">
