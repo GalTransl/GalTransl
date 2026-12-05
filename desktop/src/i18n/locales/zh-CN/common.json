@@ -99,6 +99,7 @@
     "fieldFieldInline_placeholder_default": "{{DEFAULT_CONTEXT_WINDOW}}（默认）",
     "fieldFieldInline_message_modelContextTokenAgentContextUsageEmpty": "留空默认 {{DEFAULT_CONTEXT_WINDOW}}，支持 128k 等写法。",
     "fieldFieldInline_message_reasoningEffort": "思考等级",
+    "minimaxM4CannotDisableThinking": "MiniMax-M4 始终启用思考。请为此连接选择低或更高等级，或修改全局思考等级。",
     "fieldFieldInline_hint_reasoningEffort": "发送 reasoning_effort；常见于 OpenAI o 系列、GPT-5 及支持该参数的中转服务。不同模型支持的等级可能不同。",
     "field_message_token": "令牌策略",
     "field_message_text": "随机轮询",

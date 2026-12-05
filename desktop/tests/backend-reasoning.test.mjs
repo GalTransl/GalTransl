@@ -56,6 +56,28 @@ test('reasoning effort can return to provider defaults or inheritance', () => {
   } finally { f.dispose(); }
 });
 
+test('MiniMax M4 can override inherited disabled thinking without changing another connection', () => {
+  const f = fixture(false, { reasoningEffort: 'none', tokens: [
+    { token: '', modelName: 'MiniMax-M4', endpoint: 'https://api.minimaxi.com/anthropic/v1', apiFormat: 'anthropic-messages' },
+    { token: '', modelName: 'custom', endpoint: '' },
+  ] });
+  try {
+    const m4 = f.select('思考等级');
+    const options = m4.props.children[1];
+    assert.equal(options.find(opt => opt.props.value === 'none').props.disabled, true);
+    for (const level of ['low', 'medium', 'high', 'xhigh', 'max']) {
+      assert.equal(options.find(opt => opt.props.value === level).props.disabled, false);
+    }
+    const warning = () => f.root().findAllByProps({ className: 'field__hint field__hint--error' });
+    assert.equal(warning().length, 1);
+    act(() => m4.props.onChange({ target: { value: 'xhigh' } }));
+    assert.equal(warning().length, 0);
+    assert.equal(f.value().reasoningEffort, 'none');
+    assert.deepEqual(f.value().tokens[1], { token: '', modelName: 'custom', endpoint: '' });
+    assert.equal(f.value().tokens[0].reasoningEffort, 'xhigh');
+  } finally { f.dispose(); }
+});
+
 test('read-only profiles disable all reasoning controls and ignore edits', () => {
   const f = fixture(true);
   try {
