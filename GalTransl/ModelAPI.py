@@ -214,6 +214,8 @@ def _native_request(client: OpenAI | AsyncOpenAI, api_format: str, request: dict
             headers["Authorization"] = Omit()
         return _anthropic_request(request, scope), options, scope
     body = _responses_request(request, scope)
+    if api_format == RESPONSES and request.get("prompt_cache_key"):
+        body["prompt_cache_key"] = request["prompt_cache_key"]
     if api_format == CODEX_RESPONSES:
         resolve_model_endpoint(str(client.base_url), api_format)
         body["stream"] = True

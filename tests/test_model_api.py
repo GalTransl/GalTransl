@@ -69,6 +69,75 @@ def provider():
         yield url, requests, replies
 
 
+@pytest.mark.parametrize("agent", ["translation", "extraction"])
+def test_agent_responses_cache_key_survives_turns_without_session_headers(provider, monkeypatch, tmp_path, agent):
+    from GalTransl.Agent.models import AgentState
+    from GalTransl.Agent.runner import AgentRunner
+    from GalTransl.Agent.session_store import SessionStore
+    from GalTransl.Extraction.runner import ExtractionRunner
+
+    url, requests, replies = provider
+    monkeypatch.setenv("GALTRANSL_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr("GalTransl.Agent.runner.load_app_settings", lambda: {})
+    for session, caching in [("first", "auto"), ("first", "auto"), ("other", "auto"), ("", "auto"), ("first", "off")]:
+        profile = {"OpenAI-Compatible": {"promptCaching": caching, "tokens": [
+            {"endpoint": url + "/v1", "apiFormat": RESPONSES, "modelName": "test", "token": "test-key"}]}}
+        state = AgentState(project_dir=str(tmp_path), session_id=session, backend_profile_data=profile,
+                           mnemon_snapshot="", messages=list(_MESSAGES))
+        if agent == "extraction":
+            store = SessionStore(str(tmp_path), session, directory=str(tmp_path / "execution"))
+            paths = {"workspace": str(tmp_path), "game_dir": str(tmp_path)}
+            available = {"skills": [], "settings": {"skill_dir": str(tmp_path)}}
+            runner = ExtractionRunner(state, store, paths, available, lambda *args: None)
+        else:
+            runner = AgentRunner(state)
+        runner._resolve_llm()
+        with runner._openai_client:
+            for _ in range(2):
+                replies.append([{"type": "response.completed", "response": {"id": "r", "status": "completed", "output": []}}])
+                list(runner._open_stream(include_usage=True))
+                state.messages.append({"role": "user", "content": "Continue"})
+    keys = [body.get("prompt_cache_key") for _, _, body in requests]
+    assert len(keys) == 10
+    assert keys[0] and keys[0] != "first" and keys[:4] == [keys[0]] * 4
+    assert keys[4] and keys[4] == keys[5] != keys[0]
+    assert keys[6:] == [None] * 4
+    assert all("session-id" not in headers and body["store"] is False for _, headers, body in requests)
+
+
+@pytest.mark.parametrize("status, message, retry", [
+    (400, "Unknown parameter: prompt_cache_key", True), (422, "prompt_cache_key: extra field", True),
+    (400, "Unknown parameter: tools", False), (429, "prompt_cache_key rate limit", False),
+    (400, "Invalid tools; request also includes prompt_cache_key", False),
+])
+def test_agent_responses_only_retries_rejected_cache_key(monkeypatch, status, message, retry):
+    from GalTransl.Agent.models import AgentState
+    from GalTransl.Agent.runner import AgentRunner
+
+    calls = []
+
+    def send(client, api_format, **kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            error = RuntimeError(message)
+            error.status_code = status
+            raise error
+        return iter(())
+
+    monkeypatch.setattr("GalTransl.Agent.runner.create_chat", send)
+    runner = AgentRunner(AgentState(session_id="first", messages=list(_MESSAGES)))
+    runner._api_format = RESPONSES
+    runner._responses_cache_key = "key"
+    if retry:
+        runner._open_stream(include_usage=True)
+        runner._open_stream(include_usage=True)
+        assert [call.get("prompt_cache_key") for call in calls] == ["key", None, None]
+    else:
+        with pytest.raises(RuntimeError, match=message):
+            runner._open_stream(include_usage=True)
+        assert len(calls) == 1
+
+
 def test_responses_stream_keeps_encrypted_reasoning_with_its_tool_call(provider):
     url, requests, replies = provider
     reasoning = {"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "encrypted"}
