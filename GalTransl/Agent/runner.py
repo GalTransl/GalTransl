@@ -9,10 +9,11 @@ import threading
 import time
 import traceback
 from typing import Any, TYPE_CHECKING
+from uuid import NAMESPACE_URL, uuid5
 
 from GalTransl.Agent.llm_backend import SubagentBackendView, resolve_llm_backend, summarize_messages
 from GalTransl.Reasoning import apply_reasoning_kwargs
-from GalTransl.ModelAPI import CHAT_COMPLETIONS, MODEL_API_HISTORY, create_chat
+from GalTransl.ModelAPI import CHAT_COMPLETIONS, MODEL_API_HISTORY, RESPONSES, create_chat
 from GalTransl.Agent.session_store import SessionStore
 from GalTransl.Agent.cache_usage import _add_cache_usage, _provider_cache_usage
 from GalTransl.Agent.backend_http import _encode_project_id, _http_json
@@ -68,6 +69,7 @@ from GalTransl.Agent.core import (
     _llm_retry_delay_ms,
     _log,
     _requested_reasoning_field,
+    _status_code_of,
 )
 from GalTransl.Agent.handlers import _RETIRED_TOOLS, _TOOL_HANDLERS, _attach_reason
 from GalTransl.Agent.models import AgentEvent, AgentToolError
@@ -150,6 +152,7 @@ class AgentRunner:
         # 是否给请求注入 cache_control 断点（见 _apply_prompt_cache）：
         # Anthropic 系需要显式断点，OpenAI 兼容的多数实现是服务端自动前缀缓存。
         self._prompt_caching = False
+        self._responses_cache_key = ""
         self._reasoning_kwargs: dict[str, Any] = {}
         # 压缩请求期间把流式增量静音：摘要内容不该以"助手正文"的形式刷到界面上。
         self._stream_quiet = False
@@ -288,6 +291,12 @@ class AgentRunner:
         if self._store is not None:
             self._store.append_meta(context_window=backend.context_window)
         self._prompt_caching = backend.prompt_caching
+        # 普通 Responses 的路由提示独立于 Anthropic cache_control。跨回合稳定，不发送本地会话原值。
+        self._responses_cache_key = ""
+        if backend.api_format == RESPONSES and self.state.session_id:
+            section = (self.state.backend_profile_data or {}).get("OpenAI-Compatible") or {}
+            if str(section.get("promptCaching", "")).strip().lower() not in ("off", "false", "0", "no"):
+                self._responses_cache_key = str(uuid5(NAMESPACE_URL, f"galtransl:agent:{self.state.session_id}"))
         self._reasoning_kwargs = backend.reasoning_kwargs
         settings = load_app_settings()
         enabled = settings.get(self._billion_context_setting, False)
@@ -905,6 +914,8 @@ class AgentRunner:
             "tool_choice": "auto",
             "stream": True,
         }
+        if self._responses_cache_key:
+            kwargs["prompt_cache_key"] = self._responses_cache_key
         if include_usage and self._api_format == CHAT_COMPLETIONS:
             kwargs["stream_options"] = {"include_usage": True}
         return create_chat(self._openai_client, self._api_format, **apply_reasoning_kwargs(kwargs, self._reasoning_kwargs))
@@ -959,8 +970,9 @@ class AgentRunner:
         return messages
 
     def _open_stream(self, *, include_usage: bool) -> Any:
-        """建流式请求，并对两类「provider 侧的要求」就地兜底重试一次。
+        """建流式请求，对明确的参数兼容性错误就地兜底。
 
+        - 普通 Responses 拒绝 prompt_cache_key → 本回合不再传该字段。
         - 不认 stream_options → 摘掉它再试（usage 只是上下文用量的估算锚点，没有也能跑）；
         - thinking 模式要求回传思考字段 → 记下字段名，补齐历史（见 _messages_for_request）后重试。
 
@@ -969,7 +981,15 @@ class AgentRunner:
         """
         try:
             return self._create_stream(include_usage=include_usage)
-        except Exception as exc:  # noqa: BLE001 - 只对下面这两类做兜底，其余原样抛
+        except Exception as exc:  # noqa: BLE001 - 只对下面的参数错误做兜底，其余原样抛
+            message = str(exc).lower()
+            if (self._responses_cache_key and _status_code_of(exc) in (400, 422)
+                    and "prompt_cache_key" in message and any(hint in message for hint in (
+                        "unsupported", "not supported", "unknown parameter", "unrecognized", "unexpected",
+                        "extra field", "extra_forbidden", "not permitted", "不支持", "未知参数"))):
+                _log("  ⚠ provider 拒绝 prompt_cache_key，本回合退回不带缓存键的请求")
+                self._responses_cache_key = ""
+                return self._open_stream(include_usage=include_usage)
             if include_usage and _is_unsupported_param_error(exc):
                 _log("  ⚠ provider 不支持 stream_options，退回不带 usage 的请求")
                 return self._open_stream(include_usage=False)
