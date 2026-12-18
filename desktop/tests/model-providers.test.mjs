@@ -29,6 +29,12 @@ test('presets are identified by endpoint and API format without collisions', () 
   assert.equal(findModelProvider('https://api.openai.com/v1', 'openai-chat-completions'), undefined);
 });
 
+test('the direct MiniMax preset offers M4 and preserves the default for new profiles', () => {
+  const preset = findModelProvider('https://api.minimaxi.com/anthropic/v1', 'anthropic-messages');
+  assert.equal(preset.models[0], 'MiniMax-M2.7');
+  assert.ok(preset.models.includes('MiniMax-M4'));
+});
+
 test('every preset logo has a bundled image', () => {
   const source = readFileSync(new URL('../src/components/ProviderLogo.tsx', import.meta.url), 'utf8');
   const files = [...source.matchAll(/from '\.\.\/assets\/provider-icons\/([^']+)'/g)].map((match) => match[1]);

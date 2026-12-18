@@ -331,7 +331,10 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
               const lastFetch = modelsState[rowKey];
               const ms = lastFetch && lastFetch.source.endpoint === t.endpoint && lastFetch.source.apiFormat === t.apiFormat && lastFetch.source.token === t.token ? lastFetch : undefined;
               const apiFormat = t.apiFormat ?? MODEL_API_FORMATS[0].value;
-              const presetModels = findModelProvider(t.endpoint, apiFormat)?.models ?? [];
+              const provider = findModelProvider(t.endpoint, apiFormat);
+              const presetModels = provider?.models ?? [];
+              const isMiniMaxM4 = provider?.id === 'minimax' && t.modelName === 'MiniMax-M4';
+              const cannotDisableThinking = isMiniMaxM4 && (t.reasoningEffort || oaiConfig.reasoningEffort) === 'none';
               const models = [...new Set([...presetModels, ...(ms?.models ?? [])])];
               const open = expandedTokens.has(idx);
               // 收起时头部这行就是这张卡片的全部可见信息：模型名 · 地址 · key 尾号，
@@ -517,10 +520,14 @@ export function BackendConfigEditor({ config, onChange, readOnly = false, proxy 
                   >
                     <option value="">{translate("common:backendConfigEditor.fieldFieldInline_message_settings")}</option>
                     {REASONING_EFFORT_OPTIONS.map(({ value, label }) => (
-                      <option key={value} value={value}>{translate(label)}</option>
+                      <option key={value} value={value} disabled={isMiniMaxM4 && value === 'none'}>{translate(label)}</option>
                     ))}
                   </CustomSelect>
-                  <span className="field__hint">{translate("common:backendConfigEditor.fieldFieldInline_hint_reasoningEffort")}</span>
+                  {cannotDisableThinking ? (
+                    <span className="field__hint field__hint--error">{translate("common:backendConfigEditor.minimaxM4CannotDisableThinking")}</span>
+                  ) : (
+                    <span className="field__hint">{translate("common:backendConfigEditor.fieldFieldInline_hint_reasoningEffort")}</span>
+                  )}
                 </label>
                 </div>
                 </AnimatedCollapse>

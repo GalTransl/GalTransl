@@ -99,6 +99,7 @@
     "fieldFieldInline_placeholder_default": "{{DEFAULT_CONTEXT_WINDOW}} (default)",
     "fieldFieldInline_message_modelContextTokenAgentContextUsageEmpty": "Default: {{DEFAULT_CONTEXT_WINDOW}}; accepts values like 128k.",
     "fieldFieldInline_message_reasoningEffort": "Reasoning effort",
+    "minimaxM4CannotDisableThinking": "MiniMax-M4 always uses thinking. Set this connection to Low or higher, or change the global reasoning effort.",
     "fieldFieldInline_hint_reasoningEffort": "Sends reasoning_effort; commonly used by OpenAI o-series, GPT-5, and relays that support this parameter. Supported levels vary by model.",
     "field_message_token": "Token strategy",
     "field_message_text": "Random rotation",
