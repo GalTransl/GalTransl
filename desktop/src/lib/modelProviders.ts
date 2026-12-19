@@ -45,6 +45,7 @@ export const MODEL_PROVIDERS = [
   { id: 'gemini', nameKey: 'common:modelProviders.gemini', logo: null, apiFormat: 'openai-chat-completions', endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai', models: ['gemini-2.5-flash', 'gemini-2.5-pro'] },
   { id: 'siliconflow', nameKey: 'common:modelProviders.siliconflow', logo: 'siliconflow', apiFormat: 'openai-chat-completions', endpoint: 'https://api.siliconflow.cn/v1', models: ['deepseek-ai/DeepSeek-V4-Flash', 'zai-org/GLM-5.3'] },
   { id: 'openrouter', nameKey: 'common:modelProviders.openrouter', logo: 'openrouter', apiFormat: 'openai-chat-completions', endpoint: 'https://openrouter.ai/api/v1', models: ['openai/gpt-5.4-mini', 'anthropic/claude-sonnet-4.6'] },
+  { id: 'atlascloud', nameKey: 'common:modelProviders.atlascloud', logo: null, apiFormat: 'openai-chat-completions', endpoint: 'https://api.atlascloud.ai/v1', models: ['deepseek-ai/deepseek-v4-flash', 'moonshotai/kimi-k3', 'zai-org/glm-5.3'] },
 ] as const satisfies readonly {
   id: string; nameKey: TranslationKey; logo: string | null; apiFormat: ModelApiFormat; endpoint: string;
   models: readonly [string, ...string[]];
