@@ -35,6 +35,12 @@ test('the direct MiniMax preset offers M4 and preserves the default for new prof
   assert.ok(preset.models.includes('MiniMax-M4'));
 });
 
+test('the Atlas Cloud preset uses the OpenAI-compatible gateway and its default model', () => {
+  const preset = findModelProvider('https://api.atlascloud.ai/v1', 'openai-chat-completions');
+  assert.equal(preset.id, 'atlascloud');
+  assert.equal(preset.models[0], 'deepseek-ai/deepseek-v4-flash');
+});
+
 test('every preset logo has a bundled image', () => {
   const source = readFileSync(new URL('../src/components/ProviderLogo.tsx', import.meta.url), 'utf8');
   const files = [...source.matchAll(/from '\.\.\/assets\/provider-icons\/([^']+)'/g)].map((match) => match[1]);

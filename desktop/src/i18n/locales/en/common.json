@@ -457,6 +457,7 @@
     "gemini": "Google Gemini",
     "siliconflow": "SiliconFlow",
     "openrouter": "OpenRouter",
+    "atlascloud": "Atlas Cloud",
     "opencodeGoChat": "OpenCode Go (Chat Completions)",
     "opencodeGoResponses": "OpenCode Go (Responses)",
     "opencodeGoMessages": "OpenCode Go (Messages)"
