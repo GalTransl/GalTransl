@@ -457,6 +457,7 @@
     "gemini": "Google Gemini",
     "siliconflow": "硅基流动",
     "openrouter": "OpenRouter",
+    "bf16": "bf16.ai",
     "opencodeGoChat": "OpenCode Go (Chat Completions)",
     "opencodeGoResponses": "OpenCode Go (Responses)",
     "opencodeGoMessages": "OpenCode Go (Messages)"
