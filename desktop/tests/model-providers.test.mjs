@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { createTypeScriptLoader } from './helpers/load-typescript.mjs';
 
 const load = createTypeScriptLoader();
-const { MODEL_PROVIDERS, findModelProvider, uniqueProfileName } = load(new URL('../src/lib/modelProviders.ts', import.meta.url));
+const { MODEL_PROVIDERS, createModelConnection, findModelProvider, uniqueProfileName } = load(new URL('../src/lib/modelProviders.ts', import.meta.url));
 const catalog = (language) => JSON.parse(readFileSync(new URL(`../src/i18n/locales/${language}/common.json`, import.meta.url), 'utf8'));
 
 test('every provider preset has a name in both UI languages', () => {
@@ -33,6 +33,19 @@ test('the direct MiniMax preset offers M4 and preserves the default for new prof
   const preset = findModelProvider('https://api.minimaxi.com/anthropic/v1', 'anthropic-messages');
   assert.equal(preset.models[0], 'MiniMax-M2.7');
   assert.ok(preset.models.includes('MiniMax-M4'));
+});
+
+test('the bf16.ai preset resolves by endpoint and creates an OpenAI Chat Completions connection', () => {
+  const preset = findModelProvider('https://api.bf16.ai/v1', 'openai-chat-completions');
+  assert.equal(preset?.id, 'bf16');
+  assert.equal(preset.logo, null);
+  assert.equal(preset.models[0], 'deepseek/deepseek-v4.1-flash-uncensored');
+  assert.deepEqual({ ...createModelConnection(preset) }, {
+    token: '',
+    endpoint: 'https://api.bf16.ai/v1',
+    modelName: 'deepseek/deepseek-v4.1-flash-uncensored',
+    apiFormat: 'openai-chat-completions',
+  });
 });
 
 test('every preset logo has a bundled image', () => {
