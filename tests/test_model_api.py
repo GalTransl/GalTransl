@@ -16,7 +16,7 @@ from GalTransl import GALTRANSL_VERSION
 from GalTransl.Agent.llm_backend import resolve_llm_backend
 from GalTransl.ModelAPI import (
     ANTHROPIC_MESSAGES, CHAT_COMPLETIONS, MODEL_API_HISTORY, RESPONSES,
-    create_chat, create_chat_async, model_list_request, resolve_model_endpoint,
+    create_chat, create_chat_async, model_list_request, model_session_headers, resolve_model_endpoint,
 )
 from GalTransl.server import JobRegistry, build_handler
 
@@ -415,6 +415,40 @@ def test_opencode_go_agent_reuses_session_across_clients(provider, monkeypatch, 
     if protocol == CHAT_COMPLETIONS:
         assert requests[0][2]["max_tokens"] == 200
         assert "max_completion_tokens" not in requests[0][2]
+
+
+def test_trustedrouter_requests_carry_the_app_title_and_only_its_own_key(provider, monkeypatch):
+    url, requests, replies = provider
+    replies.append({"id": "chat_1", "choices": [
+        {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "Done"}}]})
+    send = DefaultHttpxClient.send
+
+    def redirect_to_fixture(client, request, **kwargs):
+        assert str(request.url) == "https://api.trustedrouter.com/v1/chat/completions"
+        request.url = type(request.url)(url + "/v1/chat/completions")
+        return send(client, request, **kwargs)
+
+    monkeypatch.setattr(DefaultHttpxClient, "send", redirect_to_fixture)
+    profile = {"OpenAI-Compatible": {"tokens": [{
+        "endpoint": "https://api.trustedrouter.com/v1", "apiFormat": CHAT_COMPLETIONS,
+        "modelName": "deepseek/deepseek-v4-flash", "token": "test-key"}]}}
+    backend = resolve_llm_backend(profile)
+    with backend.client as client:
+        create_chat(client, backend.api_format, model=backend.model, messages=_MESSAGES)
+
+    _, headers, body = requests[0]
+    assert headers["x-title"] == "GalTransl"
+    assert headers["authorization"] == "Bearer test-key"
+    assert headers["user-agent"] == f"GalTransl/{GALTRANSL_VERSION}"
+    assert body["model"] == "deepseek/deepseek-v4-flash"
+
+
+@pytest.mark.parametrize("endpoint", [
+    "https://openrouter.ai/api/v1", "https://api.openai.com/v1",
+    "https://api.trustedrouter.com.example.com/v1", "http://api.trustedrouter.com/v1",
+])
+def test_app_title_is_not_sent_to_other_endpoints(endpoint):
+    assert "X-Title" not in model_session_headers(endpoint, CHAT_COMPLETIONS)
 
 
 @pytest.mark.parametrize(("endpoint", "is_go"), [
