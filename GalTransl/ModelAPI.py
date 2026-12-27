@@ -78,6 +78,11 @@ def _is_opencode_go(endpoint: str) -> bool:
     )
 
 
+def _is_trustedrouter(endpoint: str) -> bool:
+    url = urlsplit(endpoint)
+    return url.scheme == "https" and url.hostname == "api.trustedrouter.com"
+
+
 def opencode_session_headers(endpoint: str, session_id: str = "") -> dict[str, str]:
     if not _is_opencode_go(endpoint):
         return {}
@@ -88,6 +93,8 @@ def model_session_headers(endpoint: str, api_format: str, session_id: str = "") 
     if api_format == CODEX_RESPONSES:
         session = session_id or uuid4().hex
         return {"session-id": session, "x-client-request-id": session}
+    if _is_trustedrouter(endpoint):
+        return {"X-Title": "GalTransl"}
     return opencode_session_headers(endpoint, session_id)
 
 
